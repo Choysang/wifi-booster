@@ -1,0 +1,17 @@
+# Runtime diagnostic baselines, personal backups & temporary files (never push to GitHub)
+output/
+*.backup.json
+pc_network_backup.json
+*_backup.json
+baseline_*.json
+comparison_report.md
+
+# OS / Editor / Python / Temp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.tmp
+*.log
