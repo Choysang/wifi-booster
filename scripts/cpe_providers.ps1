@@ -1,7 +1,7 @@
-﻿# Multi-vendor 4G/5G CPE Provider Abstraction Layer
+﻿# Multi-vendor 4G/5G CPE Provider Abstraction Layer (v2.0 - 12-Factor Telemetry)
 # - zlt   : Verified on real hardware (Tozed/ZLT X100M, /cgi-bin/http.cgi)
-# - huawei: Extensible community template (unverified on live hardware; HiLink /api/device/signal)
-# - zte   : Extensible community template (unverified on live hardware; /goform/goform_get_cmd_process)
+# - zte   : Extensible community template (unverified on live hardware)
+# - huawei: Extensible community template (unverified on live hardware)
 
 function Get-Sha256HexLocal([string]$text) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -14,6 +14,17 @@ function Parse-CpeIntOrNull($v) {
     $s = ($v.ToString()).Trim() -replace '[^0-9\-]', ''
     $n = 0
     if ([int]::TryParse($s, [ref]$n)) { return $n }
+    return $null
+}
+
+function Parse-LastCsvDouble($v) {
+    if ($null -eq $v) { return $null }
+    $parts = @($v.ToString().Trim() -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    if ($parts.Count -eq 0) { return $null }
+    $d = 0.0
+    if ([double]::TryParse($parts[$parts.Count - 1], [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)) {
+        return $d
+    }
     return $null
 }
 
@@ -36,11 +47,9 @@ function Connect-CpeProvider([string]$provider, [string]$routerIp, [string]$user
         return [PSCustomObject]@{ Provider = "zlt"; RouterIp = $routerIp; SessionId = $lResp.sessionId; Token = $lResp.token }
     }
     elseif ($provider -eq "zte") {
-        # Template for ZTE CPE (unverified on live hardware; login flow varies by firmware)
         return [PSCustomObject]@{ Provider = "zte"; RouterIp = $routerIp; SessionId = ""; Token = "" }
     }
     elseif ($provider -eq "huawei") {
-        # Template for Huawei HiLink CPE (unverified on live hardware; requires SesInfo/TokInfo cookie)
         return [PSCustomObject]@{ Provider = "huawei"; RouterIp = $routerIp; SessionId = ""; Token = "" }
     }
     throw "不支持的 CPE 适配器类型: $provider (可选: zlt, zte, huawei)"
@@ -48,28 +57,38 @@ function Connect-CpeProvider([string]$provider, [string]$routerIp, [string]$user
 
 function Read-CpeMetrics($session) {
     if ($session.Provider -eq "zlt") {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $net = Invoke-ZltCgi $session.RouterIp @{ cmd = 205; method = "GET"; sessionId = $session.SessionId; language = "cn" }
+        $sw.Stop()
         if (-not $net.success) { throw "SESSION_EXPIRED" }
+
         $nb = Invoke-ZltCgi $session.RouterIp @{ cmd = 282; method = "GET"; sessionId = $session.SessionId; language = "cn" }
+        $r133 = Invoke-ZltCgi $session.RouterIp @{ cmd = 133; method = "GET"; sessionId = $session.SessionId; language = "cn" }
+        $cpuR = Invoke-ZltCgi $session.RouterIp @{ cmd = 1015; method = "GET"; sessionId = $session.SessionId; language = "cn" }
+        $tmpR = Invoke-ZltCgi $session.RouterIp @{ cmd = 1016; method = "GET"; sessionId = $session.SessionId; language = "cn" }
 
         $mode = $net.network_type_str
         $is5G = ($mode -match "5G") -or (-not [string]::IsNullOrWhiteSpace($net.RSRP_5G))
         $rawRsrp = if ($is5G) { $net.RSRP_5G } else { $net.RSRP }
         $rawRssi = if ($is5G) { $net.RSSI_5G } else { $net.RSSI }
+        $rawRsrq = if ($is5G) { $net.RSRQ_5G } else { $net.RSRQ }
         $rawSinr = if ($is5G) { $net.SINR_5G } else { $net.SINR }
         $rawRank = if ($is5G) { $net.rank_5g } else { $net.rank_4g }
         $rawBler = if ($is5G) { $net.bler_5g } else { $net.bler_4g }
+        $rawBw = if ($is5G) { $net.bandwidth_5g } else { $net.bandwidth }
 
         $freq = if ($is5G) { $net.FREQ_5G } else { $net.FREQ }
         $neighbors = @()
-        if ($nb.success -and -not [string]::IsNullOrWhiteSpace($nb.nr_info)) {
-            foreach ($entry in ($nb.nr_info -split ";")) {
+        $nbStr = if ($is5G) { $nb.nr_info } else { $nb.lte_info }
+        if ($nb.success -and -not [string]::IsNullOrWhiteSpace($nbStr)) {
+            foreach ($entry in ($nbStr -split ";")) {
                 $parts = $entry -split ","
                 if ($parts.Count -ge 3) {
                     $neighbors += [PSCustomObject]@{
                         Freq     = $parts[0].Trim()
                         PCI      = $parts[1].Trim()
                         RSRP     = Parse-CpeIntOrNull $parts[2]
+                        RSRQ     = if ($parts.Count -ge 4) { Parse-CpeIntOrNull $parts[3] } else { $null }
                         SINR     = if ($parts.Count -ge 5) { $parts[4].Trim() } else { "-" }
                         SameFreq = ($parts[0].Trim() -eq $freq)
                     }
@@ -78,41 +97,57 @@ function Read-CpeMetrics($session) {
         }
 
         $bandVal = if ($is5G) { "n" + $net.currentband_5g } else { "B" + $net.currentband }
-        $bwVal = if ($is5G) { $net.bandwidth_5g + " MHz" } else { $net.bandwidth + " MHz" }
+        $bwNum = Parse-CpeIntOrNull $rawBw
+        $bwVal = if ($null -ne $bwNum) { "$bwNum MHz" } else { "-" }
         $pciVal = if ($is5G) { $net.PCI_5G } else { $net.PCI }
         $dlMcsVal = if ($is5G) { $net.dl_mcs_5g } else { $net.dl_mcs }
         $ulMcsVal = if ($is5G) { $net.ul_mcs_5g } else { $net.ul_mcs }
         $cqiVal = if ($is5G) { $net.CQI_5G } else { $net.CQI }
 
+        $wanV6 = if ($r133.success) { [string]$r133.wan_ipv6_ip } else { "" }
+        $v6Dns = if ($r133.success) { [string]$r133.wan_ipv6_dns } else { "" }
+        $v6Blackhole = (-not [string]::IsNullOrWhiteSpace($v6Dns)) -and ([string]::IsNullOrWhiteSpace($wanV6) -or $wanV6.ToLower().StartsWith("fe80:"))
+        $tempC = if ($tmpR.success) { Parse-LastCsvDouble $tmpR.graph_temperature } else { $null }
+        $cpuPct = if ($cpuR.success) { Parse-LastCsvDouble $cpuR.graph_usage_rate } else { $null }
+
         return [PSCustomObject]@{
-            Operator  = $net.network_operator
-            Mode      = $mode
-            Band      = $bandVal
-            Bandwidth = $bwVal
-            PCI       = $pciVal
-            Freq      = $freq
-            RSRP      = Parse-CpeIntOrNull $rawRsrp
-            RSSI      = Parse-CpeIntOrNull $rawRssi
-            SINR      = Parse-CpeIntOrNull $rawSinr
-            Rank      = Parse-CpeIntOrNull $rawRank
-            BLER      = Parse-CpeIntOrNull $rawBler
-            DlMcs     = $dlMcsVal
-            UlMcs     = $ulMcsVal
-            CQI       = $cqiVal
-            Neighbors = $neighbors
+            Operator      = $net.network_operator
+            Mode          = $mode
+            Band          = $bandVal
+            Bandwidth     = $bwVal
+            BandwidthMhz  = $bwNum
+            PCI           = $pciVal
+            Freq          = $freq
+            RSRP          = Parse-CpeIntOrNull $rawRsrp
+            RSSI          = Parse-CpeIntOrNull $rawRssi
+            RSRQ          = Parse-CpeIntOrNull $rawRsrq
+            SINR          = Parse-CpeIntOrNull $rawSinr
+            Rank          = Parse-CpeIntOrNull $rawRank
+            BLER          = Parse-CpeIntOrNull $rawBler
+            DlMcs         = $dlMcsVal
+            UlMcs         = $ulMcsVal
+            CQI           = $cqiVal
+            TemperatureC  = $tempC
+            CpuPct        = $cpuPct
+            WanV6         = $wanV6
+            Ipv6Blackhole = $v6Blackhole
+            CpeHopMs      = [Math]::Round($sw.Elapsed.TotalMilliseconds, 1)
+            Neighbors     = $neighbors
         }
     }
     elseif ($session.Provider -eq "zte") {
-        $url = "http://$($session.RouterIp)/goform/goform_get_cmd_process?isTest=false&cmd=network_type,nr5g_pci,nr5g_action_band,Z5g_rsrp,Z5g_SINR,lte_rsrp,lte_snr,lte_pci&multi_data=1"
+        $url = "http://$($session.RouterIp)/goform/goform_get_cmd_process?isTest=false&cmd=network_type,nr5g_pci,nr5g_action_band,Z5g_rsrp,Z5g_rsrq,Z5g_SINR,lte_rsrp,lte_rsrq,lte_snr,lte_pci&multi_data=1"
         $r = Invoke-RestMethod -Uri $url -Headers @{ Referer = "http://$($session.RouterIp)/index.html" } -TimeoutSec 5
         $is5G = -not [string]::IsNullOrWhiteSpace($r.Z5g_rsrp)
         $rawRsrp = if ($is5G) { $r.Z5g_rsrp } else { $r.lte_rsrp }
+        $rawRsrq = if ($is5G) { $r.Z5g_rsrq } else { $r.lte_rsrq }
         $rawSinr = if ($is5G) { $r.Z5g_SINR } else { $r.lte_snr }
+        $pciVal = if ($is5G) { $r.nr5g_pci } else { $r.lte_pci }
         return [PSCustomObject]@{
-            Operator = "ZTE"; Mode = $r.network_type; Band = $r.nr5g_action_band; Bandwidth = "-"
-            PCI = if ($is5G) { $r.nr5g_pci } else { $r.lte_pci }; Freq = "-"
-            RSRP = Parse-CpeIntOrNull $rawRsrp; RSSI = $null; SINR = Parse-CpeIntOrNull $rawSinr
-            Rank = $null; BLER = $null; DlMcs = "-"; UlMcs = "-"; CQI = "-"; Neighbors = @()
+            Operator = "ZTE"; Mode = $r.network_type; Band = $r.nr5g_action_band; Bandwidth = "-"; BandwidthMhz = $null
+            PCI = $pciVal; Freq = "-"; RSRP = Parse-CpeIntOrNull $rawRsrp; RSSI = $null; RSRQ = Parse-CpeIntOrNull $rawRsrq
+            SINR = Parse-CpeIntOrNull $rawSinr; Rank = $null; BLER = $null; DlMcs = "-"; UlMcs = "-"; CQI = "-"
+            TemperatureC = $null; CpuPct = $null; WanV6 = ""; Ipv6Blackhole = $false; CpeHopMs = $null; Neighbors = @()
         }
     }
     throw "当前适配器 ($($session.Provider)) 需要根据具体固件补齐会话认证逻辑。"

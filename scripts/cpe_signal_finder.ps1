@@ -22,18 +22,39 @@ function Draw-Bar([double]$val, [double]$minVal, [double]$maxVal, [int]$width = 
     return ("#" * $filled) + ("-" * ($width - $filled))
 }
 
-function Compute-Score($rsrp, $sinr, $rank, $bler, $domGap) {
+function Compute-ScoreV2($m, $domGap, [int]$pciFlips) {
+    $is5G = ($m.Mode -match "5G")
+    $bw = if ($null -ne $m.BandwidthMhz) { $m.BandwidthMhz } elseif ($is5G) { 40 } else { 20 }
     $score = 0.0
-    if ($null -ne $rsrp) { $score += [Math]::Max(0, [Math]::Min(30, (($rsrp + 110.0) / 35.0) * 30.0)) }
-    if ($null -ne $sinr) { $score += [Math]::Max(0, [Math]::Min(40, ($sinr / 22.0) * 40.0)) }
-    if ($null -ne $rank) {
-        if ($rank -ge 4) { $score += 15 }
-        elseif ($rank -ge 2) { $score += 11 }
-        elseif ($rank -eq 1) { $score += 4 }
-    } else { $score += 7 }
-    if ($null -ne $bler) { $score += [Math]::Max(0, 10.0 - $bler) } else { $score += 5 }
+    # 1. Capacity (max 18)
+    if ($is5G) {
+        $cap = if ($bw -ge 80) { 16.0 } elseif ($bw -ge 40) { 13.0 } else { 10.0 }
+        if ($m.Mode -match "SA") { $cap += 1.0 }
+        $score += [Math]::Min(18.0, $cap)
+    } else {
+        $score += [Math]::Min(9.0, 4.0 + ($bw / 20.0) * 4.0)
+    }
+    # 2. RSRP (max 22)
+    if ($null -ne $m.RSRP) { $score += [Math]::Max(0, [Math]::Min(22, (($m.RSRP + 112.0) / 40.0) * 22.0)) }
+    # 3. SINR (max 28)
+    if ($null -ne $m.SINR) { $score += [Math]::Max(0, [Math]::Min(28, ($m.SINR / 22.0) * 28.0)) }
+    # 4. RSRQ (max 5)
+    if ($null -ne $m.RSRQ) { $score += [Math]::Max(0, [Math]::Min(5, (($m.RSRQ + 18.0) / 12.0) * 5.0)) } else { $score += 3.0 }
+    # 5. MIMO Rank (max 10)
+    if ($null -ne $m.Rank) {
+        if ($m.Rank -ge 4) { $score += 10 } elseif ($m.Rank -ge 2) { $score += 8 } elseif ($m.Rank -eq 1) { $score += 2.5 }
+    } else { $score += 5 }
+    # 6. BLER (max 7)
+    if ($null -ne $m.BLER) { $score += [Math]::Max(0, [Math]::Min(7, (1.0 - $m.BLER / 10.0) * 7.0)) } else { $score += 4 }
+    # 7. Dominance Gap (max 5)
     if ($null -ne $domGap) { $score += [Math]::Max(0, [Math]::Min(5.0, ($domGap / 12.0) * 5.0)) } else { $score += 5 }
-    return [int][Math]::Round($score)
+    # 8. Stability (max 5)
+    $score += [Math]::Max(0.0, 5.0 - ($pciFlips * 1.5))
+    # Thermal penalty (>=82C)
+    if ($null -ne $m.TemperatureC) {
+        if ($m.TemperatureC -ge 85) { $score -= 6 } elseif ($m.TemperatureC -ge 82) { $score -= 3 }
+    }
+    return [int][Math]::Max(0, [Math]::Min(100, [Math]::Round($score)))
 }
 
 function Run-QuickSpotCheck {
@@ -56,7 +77,6 @@ function Run-QuickSpotCheck {
     } else {
         Write-Host "    延迟 1.1.1.1: 全部超时" -ForegroundColor Red
     }
-
     $dlOut = curl.exe -4 -s -o NUL --max-time 4 -w "%{speed_download}" "https://speed.cloudflare.com/__down?bytes=25000000"
     $bps = 0.0
     if ([double]::TryParse($dlOut, [ref]$bps)) {
@@ -69,9 +89,9 @@ function Run-QuickSpotCheck {
 
 function Prompt-Password {
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "  wifi-booster 5G/4G CPE 实时寻位仪  [适配器: $Provider | $RouterIp]" -ForegroundColor Cyan
+    Write-Host "  wifi-booster v2.0 5G/4G CPE 实时寻位仪 [适配器: $Provider | $RouterIp]" -ForegroundColor Cyan
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "提示：请输入路由器后台密码（直接明文显示便于核对大小写，绝不写入磁盘）。" -ForegroundColor DarkGray
+    Write-Host "提示：请输入路由器后台密码（明文回显便于核对大小写，绝不写入磁盘）。" -ForegroundColor DarkGray
     return (Read-Host -Prompt "请输入 $RouterIp 管理员密码").Trim()
 }
 
@@ -94,6 +114,8 @@ $beepEnabled = [bool]$Beep
 $bestScore = -1
 $bestSummary = ""
 $bestTime = ""
+$scoreWin = New-Object System.Collections.Generic.List[int]
+$pciWin = New-Object System.Collections.Generic.List[object]
 
 try {
     while ($true) {
@@ -113,13 +135,23 @@ try {
             }
         }
         $domGap = if (($null -ne $m.RSRP) -and ($null -ne $strongestCoRsrp)) { $m.RSRP - $strongestCoRsrp } else { $null }
-        $score = Compute-Score $m.RSRP $m.SINR $m.Rank $m.BLER $domGap
-        $nowStr = (Get-Date).ToString("HH:mm:ss")
 
-        if ($score -gt $bestScore) {
-            $bestScore = $score
+        $nowDt = Get-Date
+        if (-not [string]::IsNullOrWhiteSpace($m.PCI)) { $pciWin.Add([PSCustomObject]@{ T = $nowDt; P = $m.PCI }) }
+        while ($pciWin.Count -gt 0 -and ($nowDt - $pciWin[0].T).TotalSeconds -gt 30) { $pciWin.RemoveAt(0) }
+        $pciFlips = 0
+        for ($i = 1; $i -lt $pciWin.Count; $i++) { if ($pciWin[$i].P -ne $pciWin[$i - 1].P) { $pciFlips++ } }
+
+        $score = Compute-ScoreV2 $m $domGap $pciFlips
+        $scoreWin.Add($score)
+        while ($scoreWin.Count -gt 5) { $scoreWin.RemoveAt(0) }
+        $smoothScore = [int][Math]::Round(($scoreWin | Measure-Object -Average).Average)
+
+        $nowStr = $nowDt.ToString("HH:mm:ss")
+        if ($smoothScore -gt $bestScore) {
+            $bestScore = $smoothScore
             $bestTime = $nowStr
-            $bestSummary = "评分 $score | $($m.Mode) $($m.Band) PCI=$($m.PCI) | RSRP=$($m.RSRP)dBm | SINR=$($m.SINR)dB | Rank=$($m.Rank) | BLER=$($m.BLER)%"
+            $bestSummary = "均分 $smoothScore | $($m.Mode) $($m.Band) ($($m.Bandwidth)) PCI=$($m.PCI) | RSRP=$($m.RSRP) | SINR=$($m.SINR) | Rank=$($m.Rank) | 温度=$($m.TemperatureC)C"
         }
 
         if ($beepEnabled) {
@@ -129,54 +161,52 @@ try {
 
         if (-not $Once) { Clear-Host }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host ("  wifi-booster 5G 实时寻位仪  [$nowStr]  运营商: $($m.Operator)  蜂鸣: " + $(if($beepEnabled){"开"}else{"关"})) -ForegroundColor Cyan
+        Write-Host ("  wifi-booster v2.0 5G 寻位仪 [$nowStr] 运营商: $($m.Operator)  蜂鸣: " + $(if($beepEnabled){"开"}else{"关"})) -ForegroundColor Cyan
         Write-Host "==================================================================" -ForegroundColor Cyan
 
-        $scoreColor = if ($score -ge 75) { "Green" } elseif ($score -ge 55) { "Yellow" } else { "Red" }
-        $grade = if ($score -ge 80) { "极佳 (推荐定点!)" } elseif ($score -ge 65) { "良好" } elseif ($score -ge 50) { "一般 (继续找窗边/旋转机身)" } else { "较差 (同频干扰强或遮挡严重)" }
+        if ($scoreWin.Count -lt 3 -and -not $Once) {
+            Write-Host ("  [直出判定] 稳定采集中 ($($scoreWin.Count)/3)... 请保持机身不动 4 秒") -ForegroundColor Yellow
+        } elseif ($smoothScore -ge ($bestScore - 2) -and $smoothScore -ge 74) {
+            Write-Host ("  [直出判定] >>> 当前就是目前最佳点位! (5次均分 $smoothScore 分) <<<") -ForegroundColor Green
+        } elseif (($bestScore - $smoothScore) -ge 8) {
+            Write-Host ("  [直出判定] 比历史最高低 -$($bestScore - $smoothScore) 分，建议退回历史最佳位置!") -ForegroundColor Yellow
+        } else {
+            Write-Host ("  [直出判定] 当前均分 $smoothScore 分 (历史最高 $bestScore 分)，可继续靠窗/旋转 45 度对比") -ForegroundColor Cyan
+        }
+
+        $scoreColor = if ($score -ge 78) { "Green" } elseif ($score -ge 55) { "Yellow" } else { "Red" }
+        $grade = if ($score -ge 82) { "极佳 (推荐定点!)" } elseif ($score -ge 68) { "良好" } elseif ($score -ge 50) { "一般" } else { "较差" }
         Write-Host ("  当前综合评分 :  {0,3} / 100   [{1}]   {2}" -f $score, (Draw-Bar $score 0 100 20), $grade) -ForegroundColor $scoreColor
         Write-Host ("  本次历史最高 :  $bestSummary  (@ $bestTime)") -ForegroundColor Magenta
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
-        Write-Host ("  网络制式/频段:  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  主小区 PCI=$($m.PCI)  (频点 $($m.Freq))")
-        if ($null -ne $m.RSRP) {
-            Write-Host ("  信号强度 RSRP:  {0,4} dBm   [{1}]   (目标: > -80 dBm)" -f $m.RSRP, (Draw-Bar ([double]$m.RSRP) -110 -70 20))
-        }
+        Write-Host ("  制式/频段带宽:  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  主小区 PCI=$($m.PCI)  (30s跳变: ${pciFlips}次)")
+        if ($null -ne $m.RSRP) { Write-Host ("  信号强度 RSRP:  {0,4} dBm   [{1}]   (目标: > -80 dBm)" -f $m.RSRP, (Draw-Bar ([double]$m.RSRP) -112 -72 20)) }
         if ($null -ne $m.SINR) {
             $sinrColor = if ($m.SINR -ge 15) { "Green" } elseif ($m.SINR -ge 10) { "Yellow" } else { "Red" }
             Write-Host ("  信噪比   SINR:  {0,4} dB    [{1}]   (最关键! 目标: >= 15 dB)" -f $m.SINR, (Draw-Bar ([double]$m.SINR) 0 25 20)) -ForegroundColor $sinrColor
         }
-        if ($null -ne $m.Rank) {
-            $rankColor = if ($m.Rank -ge 2) { "Green" } else { "Yellow" }
-            Write-Host ("  MIMO 流数Rank:  Rank $($m.Rank)     (Rank 2/4 物理流翻倍; Rank 1 说明信噪比或角度偏弱)") -ForegroundColor $rankColor
-        }
-        Write-Host ("  误块率   BLER:  $($m.BLER)%   |  DL_MCS=$($m.DlMcs)  UL_MCS=$($m.UlMcs)  CQI=$($m.CQI)  RSSI=$($m.RSSI) dBm")
+        $rankColor = if ($m.Rank -ge 2) { "Green" } else { "Yellow" }
+        Write-Host ("  MIMO / 误块率:  Rank $($m.Rank)  |  BLER=$($m.BLER)%  |  DL_MCS=$($m.DlMcs) UL_MCS=$($m.UlMcs) CQI=$($m.CQI)") -ForegroundColor $rankColor
+        $tColor = if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 82) { "Red" } elseif ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { "Yellow" } else { "Green" }
+        $v6Text = if ($m.Ipv6Blackhole) { "IPv6黑洞!需重连" } elseif (-not [string]::IsNullOrWhiteSpace($m.WanV6)) { "IPv6正常" } else { "无IPv6" }
+        Write-Host ("  温度/CPU/双栈:  温度=$($m.TemperatureC)°C  |  CPU=$($m.CpuPct)%  |  $v6Text  |  本机跳=$($m.CpeHopMs)ms") -ForegroundColor $tColor
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
+        if ($m.Ipv6Blackhole) { Write-Host "  [🚨 硬告警] 检测到 IPv6 黑洞 (WAN 仅 fe80::)，请进路由器断开重连一次移动网络！" -ForegroundColor Red }
+        if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { Write-Host "  [🔥 散热提醒] 当前机身温度 $($m.TemperatureC)°C 偏高，请避开窗台阳光直晒并垫高底部进风！" -ForegroundColor Yellow }
         if ($m.Neighbors.Count -gt 0) {
-            Write-Host "  同频邻区干扰 (与主小区 PCI=$($m.PCI) 竞争同一频点):" -ForegroundColor White
+            Write-Host "  同频邻区干扰:" -ForegroundColor White
             foreach ($n in $m.Neighbors) {
                 $gapStr = if ($null -ne $m.RSRP -and $null -ne $n.RSRP) { "差 " + ($m.RSRP - $n.RSRP) + " dB" } else { "" }
                 $tag = if ($n.SameFreq) { "[同频竞争]" } else { "[异频]" }
-                Write-Host ("    $tag PCI=$($n.PCI)  RSRP=$($n.RSRP) dBm  ($gapStr)  SINR=$($n.SINR)")
+                Write-Host ("    $tag PCI=$($n.PCI)  RSRP=$($n.RSRP) dBm ($gapStr)  RSRQ=$($n.RSRQ)  SINR=$($n.SINR)")
             }
             if ($null -ne $domGap) {
-                $gapColor = if ($domGap -ge 12) { "Green" } elseif ($domGap -ge 8) { "Yellow" } else { "Red" }
+                $gapColor = if ($domGap -ge 10) { "Green" } elseif ($domGap -ge 7) { "Yellow" } else { "Red" }
                 Write-Host ("  => 主邻区优势差: ${domGap} dB  (目标 >= 10 dB)") -ForegroundColor $gapColor
             }
-        } else {
-            Write-Host "  同频邻区干扰: 暂无强干扰邻区" -ForegroundColor Green
-        }
-        Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
-        if ($null -ne $m.SINR -and $m.SINR -lt 10 -and ($null -ne $domGap -and $domGap -lt 9)) {
-            Write-Host "  [走位建议] 同频邻区打架严重! 移到靠窗高处并每次顺时针转 45 度，利用墙体挡住背后干扰基站。" -ForegroundColor Yellow
-        } elseif ($null -ne $m.RSRP -and $m.RSRP -lt -88) {
-            Write-Host "  [走位建议] 高频穿墙衰减大! 尽量移到朝外窗边并远离金属防盗网/承重墙。" -ForegroundColor Yellow
-        } elseif ($null -ne $m.Rank -and $m.Rank -lt 2) {
-            Write-Host "  [走位建议] 微调机身角度 (30~90 度) 或垫高 30cm，争取触发 MIMO Rank 2。" -ForegroundColor Yellow
-        } else {
-            Write-Host "  [走位建议] 当前位置 5G 质量优秀! 按 [P] 键立刻原地 5 秒快测延迟与下载速度确认。" -ForegroundColor Green
         }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host " 操作按键: [P] 5秒快测   [B] 开关音频蜂鸣   [R] 清零最高分   [Q] 安全退出" -ForegroundColor White
+        Write-Host " 按键: [P] 5秒快测  [B] 开关音频蜂鸣  [R] 清零最高分  [Q] 安全退出" -ForegroundColor White
 
         if ($Once) { break }
 
@@ -185,7 +215,7 @@ try {
             if ([Console]::KeyAvailable) {
                 $key = [Console]::ReadKey($true)
                 if ($key.Key -eq "Q") { throw "USER_QUIT" }
-                elseif ($key.Key -eq "R") { $bestScore = -1; $bestSummary = ""; break }
+                elseif ($key.Key -eq "R") { $bestScore = -1; $bestSummary = ""; $scoreWin.Clear(); break }
                 elseif ($key.Key -eq "B") { $beepEnabled = -not $beepEnabled; break }
                 elseif ($key.Key -eq "P") { Run-QuickSpotCheck; break }
             }
@@ -193,9 +223,7 @@ try {
         }
     }
 } catch {
-    if ($_.Exception.Message -ne "USER_QUIT") {
-        Write-Host "`n[异常] $($_.Exception.Message)" -ForegroundColor Red
-    }
+    if ($_.Exception.Message -ne "USER_QUIT") { Write-Host "`n[异常] $($_.Exception.Message)" -ForegroundColor Red }
 } finally {
     Disconnect-CpeProvider $session
     Write-Host "`n已安全退出路由器登录会话。" -ForegroundColor DarkGray

@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>wifi-booster v2.0 · Mobile FWA Score Finder Setup (EN / 中文)</title>
+<style>
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:16px; line-height:1.55; }
+  .wrap { max-width:680px; margin:0 auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+  .card { background:#11192d; border:1px solid #253459; border-radius:14px; padding:16px; margin-bottom:14px; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:15px; margin:0 0 8px; color:#38bdf8; }
+  .muted { color:#94a3b8; font-size:13px; }
+  .btn { display:inline-block; cursor:pointer; background:#2563eb; color:#fff; border:none; border-radius:10px; padding:11px 16px; font-size:15px; font-weight:700; text-decoration:none; }
+  .btn.green { background:#16a34a; }
+  .lang { cursor:pointer; background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; border-radius:999px; padding:6px 12px; font-weight:700; }
+  textarea { width:100%; height:105px; background:#0b1222; color:#93c5fd; border:1px solid #253459; border-radius:10px; padding:10px; font-size:11px; font-family:ui-monospace,monospace; }
+  ol { padding-left:20px; margin:6px 0; }
+  li { margin-bottom:6px; font-size:14px; }
+  code { background:#1e293b; padding:2px 6px; border-radius:5px; color:#7dd3fc; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>📱 wifi-booster · Mobile FWA Score Finder</h1>
+    <button class="lang" id="lBtn" onclick="toggleL()">中文</button>
+  </div>
+
+  <!-- English (Default) -->
+  <div id="sec-en">
+    <div class="card">
+      <div class="muted">Zero-PC, Zero-App, Zero-CORS: Runs right inside your router admin page (<code>http://192.168.8.1</code>) on iOS Safari &amp; Android Chrome. Combines all 12 cellular &amp; thermal factors into one simple <strong>0–100 Score</strong> + 360° compass.</div>
+    </div>
+    <div class="card">
+      <h2>Option 1: iOS / Android Browser Bookmarklet (Recommended · 30s Setup)</h2>
+      <p style="margin:6px 0 10px;">
+        <button class="btn green" onclick="copyBm('en')">📋 Copy Bookmarklet Code</button>
+        <a class="btn" style="margin-left:8px;" href="javascript:(function () {
+if (document.getElementById(&quot;wb-hud-root&quot;)) {
+document.getElementById(&quot;wb-hud-root&quot;).remove();
+return;
+}
+const sid = sessionStorage.getItem(&quot;sessionId&quot;) || &quot;&quot;;
+if (!sid) {
+alert(&quot;Please log in to your router admin page (http://192.168.8.1) first, then tap this bookmark again.\n请先登录路由器后台 (http://192.168.8.1)，再点一次此书签！&quot;);
+return;
+}
+const cgi = (cmd) =&gt;
+fetch(&quot;/cgi-bin/http.cgi&quot;, {
+method: &quot;POST&quot;,
+headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+body: JSON.stringify({ cmd, method: &quot;GET&quot;, sessionId: sid, language: &quot;en&quot; })
+}).then((r) =&gt; r.json());
+const num = (v) =&gt; {
+const s = String(v ?? &quot;&quot;).replace(/[^0-9\-]/g, &quot;&quot;);
+return s &amp;&amp; s !== &quot;-&quot; ? parseInt(s, 10) : null;
+};
+const lastCsv = (v) =&gt; {
+const arr = String(v ?? &quot;&quot;).trim().split(&quot;,&quot;).map((x) =&gt; x.trim()).filter(Boolean);
+return arr.length ? parseFloat(arr[arr.length - 1]) : null;
+};
+let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
+let beepOn = false, audioCtx = null, timer = null;
+let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
+const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
+const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 65 ? &quot;#38bdf8&quot; : s &gt;= 50 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
+const beep = (sc) =&gt; {
+if (!beepOn) return;
+try {
+audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+if (audioCtx.state === &quot;suspended&quot;) audioCtx.resume();
+const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.frequency.value = Math.max(320, Math.min(1800, 320 + sc * 14));
+g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.11);
+o.connect(g); g.connect(audioCtx.destination);
+o.start(); o.stop(audioCtx.currentTime + 0.12);
+} catch {}
+};
+const root = document.createElement(&quot;div&quot;);
+root.id = &quot;wb-hud-root&quot;;
+root.style.cssText =
+&quot;position:fixed;inset:0;z-index:999999;background:#070c18;color:#f8fafc;overflow:auto;padding:12px;font-family:-apple-system,BlinkMacSystemFont,&#x27;PingFang SC&#x27;,&#x27;Microsoft YaHei&#x27;,sans-serif;line-height:1.45;&quot;;
+root.innerHTML = `
+&lt;div style=&quot;max-width:520px;margin:0 auto;&quot;&gt;
+&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;&quot;&gt;
+&lt;div style=&quot;font-size:17px;font-weight:900;&quot;&gt;wifi-booster &lt;span style=&quot;color:#38bdf8&quot; id=&quot;wb-sub&quot;&gt;FWA Score&lt;/span&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;gap:6px;&quot;&gt;
+&lt;button id=&quot;wb-lang&quot; style=&quot;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;&quot;&gt;中文&lt;/button&gt;
+&lt;button id=&quot;wb-close&quot; style=&quot;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:5px 11px;font-size:12px;font-weight:700;&quot;&gt;Close&lt;/button&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:10px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
+&lt;div id=&quot;wb-warn&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:16px;padding:14px;margin-bottom:10px;text-align:center;&quot;&gt;
+&lt;div id=&quot;wb-score&quot; style=&quot;font-size:64px;font-weight:900;line-height:1;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:4px;&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;&quot;&gt;
+&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
+&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
+&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&lt;/div&gt;
+&lt;div id=&quot;wb-dirs&quot; style=&quot;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
+&lt;div id=&quot;wb-sp-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🏆 Saved Spots (Ranked by Score)&lt;/div&gt;
+&lt;div id=&quot;wb-spots&quot; style=&quot;font-size:12px;color:#94a3b8;&quot;&gt;--&lt;/div&gt;
+&lt;/div&gt;
+&lt;details style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:10px 12px;&quot;&gt;
+&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 Technical Details (RF / Temp / IPv6)&lt;/summary&gt;
+&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;&quot;&gt;--&lt;/div&gt;
+&lt;/details&gt;
+&lt;/div&gt;`;
+document.body.appendChild(root);
+const renderUiText = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; : &quot;中文&quot;;
+document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
+document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
+document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
+document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
+document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
+document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
+document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 查看底层参数（射频 / 温度 / IPv6）&quot; : &quot;🔬 Technical Details (RF / Temp / IPv6)&quot;;
+renderDirs();
+renderSpots();
+if (lastSnap) drawSnap(lastSnap);
+};
+const renderDirs = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+let bDeg = null, bSc = -1;
+Object.entries(compass).forEach(([d, v]) =&gt; { if (v &gt; bSc) { bSc = v; bDeg = Number(d); } });
+document.getElementById(&quot;wb-dirs&quot;).innerHTML = DIRS.map((d) =&gt; {
+const v = compass[d];
+const bg = v != null ? col(v) : &quot;#18233d&quot;;
+const br = d === curDeg ? &quot;2px solid #fff&quot; : &quot;1px solid #334155&quot;;
+return `&lt;button data-deg=&quot;${d}&quot; style=&quot;background:${bg};color:#fff;border:${br};border-radius:8px;padding:8px 4px;font-size:12px;font-weight:800;&quot;&gt;${d === bDeg ? &quot;👑&quot; : &quot;&quot;}${d}°&lt;br/&gt;${v != null ? v : (zh ? &quot;点记&quot; : &quot;Tap&quot;)}&lt;/button&gt;`;
+}).join(&quot;&quot;);
+document.querySelectorAll(&quot;#wb-dirs button&quot;).forEach((btn) =&gt; {
+btn.onclick = () =&gt; {
+curDeg = Number(btn.dataset.deg);
+if (hist.length) {
+const r5 = hist.slice(-5);
+compass[curDeg] = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+}
+renderDirs();
+};
+});
+};
+const renderSpots = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+if (!spots.length) {
+document.getElementById(&quot;wb-spots&quot;).textContent = zh ? &quot;停稳 6 秒后点「📍 记录此位置」对比分数&quot; : &quot;Wait 6s then tap &#x27;📍 Save Spot&#x27; to rank locations.&quot;;
+return;
+}
+document.getElementById(&quot;wb-spots&quot;).innerHTML = spots.map((s, i) =&gt;
+`&lt;div style=&quot;padding:6px 0;border-bottom:1px solid #253459;color:#f8fafc;display:flex;justify-content:space-between;&quot;&gt;&lt;span&gt;&lt;strong&gt;${i === 0 ? &quot;👑 #1&quot; : &quot;#&quot; + (i + 1)}&lt;/strong&gt; ${s.name}&lt;/span&gt;&lt;strong style=&quot;color:${col(s.score)};font-size:15px;&quot;&gt;${s.score}/100&lt;/strong&gt;&lt;/div&gt;`
+).join(&quot;&quot;);
+};
+document.getElementById(&quot;wb-lang&quot;).onclick = () =&gt; { lang = lang === &quot;en&quot; ? &quot;zh&quot; : &quot;en&quot;; localStorage.setItem(&quot;wb_lang&quot;, lang); renderUiText(); };
+document.getElementById(&quot;wb-close&quot;).onclick = () =&gt; { clearInterval(timer); root.remove(); };
+document.getElementById(&quot;wb-beep&quot;).onclick = () =&gt; { beepOn = !beepOn; renderUiText(); if (beepOn) beep(75); };
+document.getElementById(&quot;wb-mark&quot;).onclick = () =&gt; {
+if (!hist.length) return;
+const zh = lang === &quot;zh&quot;;
+const name = prompt(zh ? &quot;给当前位置起个名字：&quot; : &quot;Name this spot:&quot;, (zh ? &quot;窗位 &quot; : &quot;Spot &quot;) + (spots.length + 1));
+if (!name) return;
+const r5 = hist.slice(-5);
+const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+spots.push({ name: `${name} · ${curDeg}°`, score: sm });
+spots.sort((a, b) =&gt; b.score - a.score);
+renderSpots();
+};
+const drawSnap = (x) =&gt; {
+const zh = lang === &quot;zh&quot;;
+const topBest = Math.max(best, spots.length ? spots[0].score : -1);
+const topName = (spots.length &amp;&amp; spots[0].score &gt;= best) ? spots[0].name : bestName;
+const vEl = document.getElementById(&quot;wb-verdict&quot;);
+if (hist.length &lt; 3) {
+vEl.style.borderColor = &quot;#38bdf8&quot;;
+vEl.textContent = zh ? `⏳ 稳定采集中 (${hist.length}/3)... 请保持不动 4 秒` : `⏳ Hold still (${hist.length}/3)... stabilizing score`;
+} else if (x.v6Blackhole) {
+vEl.style.borderColor = &quot;#ef4444&quot;;
+vEl.textContent = zh ? &quot;🚨 发现 IPv6 黑洞 — 请在移动网络配置断开重连&quot; : &quot;🚨 IPv6 Blackhole — Reconnect mobile data in router&quot;;
+} else if (x.sm &gt;= topBest - 2 &amp;&amp; x.sm &gt;= 74) {
+vEl.style.borderColor = &quot;#22c55e&quot;;
+vEl.textContent = zh ? `🏆 当前就是目前最佳！（${x.sm} / 100 分）` : `🏆 BEST SPOT SO FAR! (Score ${x.sm}/100)`;
+} else if (topBest - x.sm &gt;= 8) {
+vEl.style.borderColor = &quot;#f59e0b&quot;;
+vEl.textContent = zh ? `⬇️ 比最高低 -${topBest - x.sm} 分 — 退回「${topName} (${topBest}分)」` : `⬇️ WORSE (-${topBest - x.sm}) — Go back to ${topName} (${topBest})`;
+} else {
+vEl.style.borderColor = &quot;#38bdf8&quot;;
+vEl.textContent = zh ? `🔎 当前 ${x.sm} 分（最高 ${topBest} 分）— 可继续挪窗或转 45°` : `🔎 Score ${x.sm}/100 (Best: ${topBest}) — Try another spot/angle`;
+}
+const warns = [];
+if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：WAN 仅 fe80::，请断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole: WAN is fe80:: only — reconnect mobile data&quot;);
+if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身温度 ${x.temp}°C 偏高，避免阳光直晒` : `🔥 Warm (${x.temp}°C) — avoid direct sunlight &amp; keep vents clear`);
+if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内小区跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} cell flips in 30s)`);
+document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
+const se = document.getElementById(&quot;wb-score&quot;); se.textContent = x.sc; se.style.color = col(x.sc);
+document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 82 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 50 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
+document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
+document.getElementById(&quot;wb-tech&quot;).innerHTML =
+`${x.mode} ${x.band} (${x.bw}MHz) · PCI ${x.pci}&lt;br/&gt;RSRP: ${x.rsrp ?? &quot;-&quot;} dBm · SINR: ${x.sinr ?? &quot;-&quot;} dB · Rank: ${x.rank ?? &quot;-&quot;} · BLER: ${x.bler ?? &quot;-&quot;}%&lt;br/&gt;Co-Ch Gap: ${x.gap ?? &quot;-&quot;} dB · Temp: ${x.temp ?? &quot;-&quot;}°C · CPU: ${x.cpu ?? &quot;-&quot;}%`;
+};
+let pciWin = [];
+const poll = async () =&gt; {
+try {
+const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(133), cgi(1015), cgi(1016)]);
+if (!net.success) throw new Error(&quot;Session expired&quot;);
+const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
+const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 20);
+const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
+const rank = num(is5g ? net.rank_5g : net.rank_4g), bler = num(is5g ? net.bler_5g : net.bler_4g);
+const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;);
+const band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
+let strongCo = null;
+String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
+const p = e.split(&quot;,&quot;);
+if (p.length &gt;= 3 &amp;&amp; p[0].trim() === freq) {
+const nr = num(p[2]);
+if (nr !== null &amp;&amp; (strongCo === null || nr &gt; strongCo)) strongCo = nr;
+}
+});
+const gap = (rsrp !== null &amp;&amp; strongCo !== null) ? rsrp - strongCo : null;
+const temp = tmpR.success ? lastCsv(tmpR.graph_temperature) : null;
+const cpu = cpuR.success ? lastCsv(cpuR.graph_usage_rate) : null;
+const wanV6 = String(r133.wan_ipv6_ip || &quot;&quot;), v6Blackhole = !!r133.wan_ipv6_dns &amp;&amp; (!wanV6 || wanV6.toLowerCase().startsWith(&quot;fe80:&quot;));
+const now = Date.now();
+if (pci) pciWin.push([now, pci]);
+pciWin = pciWin.filter((x) =&gt; now - x[0] &lt;= 30000);
+let flips = 0;
+for (let i = 1; i &lt; pciWin.length; i++) if (pciWin[i][1] !== pciWin[i - 1][1]) flips++;
+let sc = (is5g ? (bw &gt;= 80 ? 17 : 13) : 8);
+if (rsrp !== null) sc += Math.max(0, Math.min(22, ((rsrp + 112) / 40) * 22));
+if (sinr !== null) sc += Math.max(0, Math.min(28, (sinr / 22) * 28));
+sc += 3 + (rank &gt;= 4 ? 10 : rank &gt;= 2 ? 8 : rank === 1 ? 2.5 : 5);
+sc += bler !== null ? Math.max(0, Math.min(7, (1 - bler / 10) * 7)) : 4;
+sc += gap !== null ? Math.max(0, Math.min(5, (gap / 12) * 5)) : 5;
+sc += Math.max(0, 5 - flips * 1.5);
+if (temp !== null &amp;&amp; temp &gt;= 82) sc -= (temp &gt;= 85 ? 6 : 3);
+sc = Math.max(0, Math.min(100, Math.round(sc)));
+hist.push({ score: sc });
+if (hist.length &gt; 20) hist.shift();
+const r5 = hist.slice(-5);
+const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+if (hist.length &gt;= 3 &amp;&amp; sm &gt; best) { best = sm; bestName = `Prev (${curDeg}°)`; }
+beep(sc);
+lastSnap = { sc, sm, mode, band, bw, pci, rsrp, sinr, rank, bler, gap, temp, cpu, v6Blackhole, flips };
+drawSnap(lastSnap);
+} catch (e) {
+document.getElementById(&quot;wb-verdict&quot;).textContent = &quot;Error: &quot; + e.message;
+}
+};
+renderUiText();
+poll();
+timer = setInterval(poll, 2000);
+})();" onclick="event.preventDefault();alert('On PC drag this button to your bookmarks bar; on mobile tap the green Copy button.');">⭐ Drag to Bar (PC)</a>
+      </p>
+      <textarea id="bmCode" readonly>javascript:(function () {
+if (document.getElementById(&quot;wb-hud-root&quot;)) {
+document.getElementById(&quot;wb-hud-root&quot;).remove();
+return;
+}
+const sid = sessionStorage.getItem(&quot;sessionId&quot;) || &quot;&quot;;
+if (!sid) {
+alert(&quot;Please log in to your router admin page (http://192.168.8.1) first, then tap this bookmark again.\n请先登录路由器后台 (http://192.168.8.1)，再点一次此书签！&quot;);
+return;
+}
+const cgi = (cmd) =&gt;
+fetch(&quot;/cgi-bin/http.cgi&quot;, {
+method: &quot;POST&quot;,
+headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+body: JSON.stringify({ cmd, method: &quot;GET&quot;, sessionId: sid, language: &quot;en&quot; })
+}).then((r) =&gt; r.json());
+const num = (v) =&gt; {
+const s = String(v ?? &quot;&quot;).replace(/[^0-9\-]/g, &quot;&quot;);
+return s &amp;&amp; s !== &quot;-&quot; ? parseInt(s, 10) : null;
+};
+const lastCsv = (v) =&gt; {
+const arr = String(v ?? &quot;&quot;).trim().split(&quot;,&quot;).map((x) =&gt; x.trim()).filter(Boolean);
+return arr.length ? parseFloat(arr[arr.length - 1]) : null;
+};
+let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
+let beepOn = false, audioCtx = null, timer = null;
+let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
+const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
+const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 65 ? &quot;#38bdf8&quot; : s &gt;= 50 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
+const beep = (sc) =&gt; {
+if (!beepOn) return;
+try {
+audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+if (audioCtx.state === &quot;suspended&quot;) audioCtx.resume();
+const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.frequency.value = Math.max(320, Math.min(1800, 320 + sc * 14));
+g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.11);
+o.connect(g); g.connect(audioCtx.destination);
+o.start(); o.stop(audioCtx.currentTime + 0.12);
+} catch {}
+};
+const root = document.createElement(&quot;div&quot;);
+root.id = &quot;wb-hud-root&quot;;
+root.style.cssText =
+&quot;position:fixed;inset:0;z-index:999999;background:#070c18;color:#f8fafc;overflow:auto;padding:12px;font-family:-apple-system,BlinkMacSystemFont,&#x27;PingFang SC&#x27;,&#x27;Microsoft YaHei&#x27;,sans-serif;line-height:1.45;&quot;;
+root.innerHTML = `
+&lt;div style=&quot;max-width:520px;margin:0 auto;&quot;&gt;
+&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;&quot;&gt;
+&lt;div style=&quot;font-size:17px;font-weight:900;&quot;&gt;wifi-booster &lt;span style=&quot;color:#38bdf8&quot; id=&quot;wb-sub&quot;&gt;FWA Score&lt;/span&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;gap:6px;&quot;&gt;
+&lt;button id=&quot;wb-lang&quot; style=&quot;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;&quot;&gt;中文&lt;/button&gt;
+&lt;button id=&quot;wb-close&quot; style=&quot;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:5px 11px;font-size:12px;font-weight:700;&quot;&gt;Close&lt;/button&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:10px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
+&lt;div id=&quot;wb-warn&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:16px;padding:14px;margin-bottom:10px;text-align:center;&quot;&gt;
+&lt;div id=&quot;wb-score&quot; style=&quot;font-size:64px;font-weight:900;line-height:1;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:4px;&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;&quot;&gt;
+&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
+&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
+&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&lt;/div&gt;
+&lt;div id=&quot;wb-dirs&quot; style=&quot;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
+&lt;div id=&quot;wb-sp-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🏆 Saved Spots (Ranked by Score)&lt;/div&gt;
+&lt;div id=&quot;wb-spots&quot; style=&quot;font-size:12px;color:#94a3b8;&quot;&gt;--&lt;/div&gt;
+&lt;/div&gt;
+&lt;details style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:10px 12px;&quot;&gt;
+&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 Technical Details (RF / Temp / IPv6)&lt;/summary&gt;
+&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;&quot;&gt;--&lt;/div&gt;
+&lt;/details&gt;
+&lt;/div&gt;`;
+document.body.appendChild(root);
+const renderUiText = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; : &quot;中文&quot;;
+document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
+document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
+document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
+document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
+document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
+document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
+document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 查看底层参数（射频 / 温度 / IPv6）&quot; : &quot;🔬 Technical Details (RF / Temp / IPv6)&quot;;
+renderDirs();
+renderSpots();
+if (lastSnap) drawSnap(lastSnap);
+};
+const renderDirs = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+let bDeg = null, bSc = -1;
+Object.entries(compass).forEach(([d, v]) =&gt; { if (v &gt; bSc) { bSc = v; bDeg = Number(d); } });
+document.getElementById(&quot;wb-dirs&quot;).innerHTML = DIRS.map((d) =&gt; {
+const v = compass[d];
+const bg = v != null ? col(v) : &quot;#18233d&quot;;
+const br = d === curDeg ? &quot;2px solid #fff&quot; : &quot;1px solid #334155&quot;;
+return `&lt;button data-deg=&quot;${d}&quot; style=&quot;background:${bg};color:#fff;border:${br};border-radius:8px;padding:8px 4px;font-size:12px;font-weight:800;&quot;&gt;${d === bDeg ? &quot;👑&quot; : &quot;&quot;}${d}°&lt;br/&gt;${v != null ? v : (zh ? &quot;点记&quot; : &quot;Tap&quot;)}&lt;/button&gt;`;
+}).join(&quot;&quot;);
+document.querySelectorAll(&quot;#wb-dirs button&quot;).forEach((btn) =&gt; {
+btn.onclick = () =&gt; {
+curDeg = Number(btn.dataset.deg);
+if (hist.length) {
+const r5 = hist.slice(-5);
+compass[curDeg] = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+}
+renderDirs();
+};
+});
+};
+const renderSpots = () =&gt; {
+const zh = lang === &quot;zh&quot;;
+if (!spots.length) {
+document.getElementById(&quot;wb-spots&quot;).textContent = zh ? &quot;停稳 6 秒后点「📍 记录此位置」对比分数&quot; : &quot;Wait 6s then tap &#x27;📍 Save Spot&#x27; to rank locations.&quot;;
+return;
+}
+document.getElementById(&quot;wb-spots&quot;).innerHTML = spots.map((s, i) =&gt;
+`&lt;div style=&quot;padding:6px 0;border-bottom:1px solid #253459;color:#f8fafc;display:flex;justify-content:space-between;&quot;&gt;&lt;span&gt;&lt;strong&gt;${i === 0 ? &quot;👑 #1&quot; : &quot;#&quot; + (i + 1)}&lt;/strong&gt; ${s.name}&lt;/span&gt;&lt;strong style=&quot;color:${col(s.score)};font-size:15px;&quot;&gt;${s.score}/100&lt;/strong&gt;&lt;/div&gt;`
+).join(&quot;&quot;);
+};
+document.getElementById(&quot;wb-lang&quot;).onclick = () =&gt; { lang = lang === &quot;en&quot; ? &quot;zh&quot; : &quot;en&quot;; localStorage.setItem(&quot;wb_lang&quot;, lang); renderUiText(); };
+document.getElementById(&quot;wb-close&quot;).onclick = () =&gt; { clearInterval(timer); root.remove(); };
+document.getElementById(&quot;wb-beep&quot;).onclick = () =&gt; { beepOn = !beepOn; renderUiText(); if (beepOn) beep(75); };
+document.getElementById(&quot;wb-mark&quot;).onclick = () =&gt; {
+if (!hist.length) return;
+const zh = lang === &quot;zh&quot;;
+const name = prompt(zh ? &quot;给当前位置起个名字：&quot; : &quot;Name this spot:&quot;, (zh ? &quot;窗位 &quot; : &quot;Spot &quot;) + (spots.length + 1));
+if (!name) return;
+const r5 = hist.slice(-5);
+const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+spots.push({ name: `${name} · ${curDeg}°`, score: sm });
+spots.sort((a, b) =&gt; b.score - a.score);
+renderSpots();
+};
+const drawSnap = (x) =&gt; {
+const zh = lang === &quot;zh&quot;;
+const topBest = Math.max(best, spots.length ? spots[0].score : -1);
+const topName = (spots.length &amp;&amp; spots[0].score &gt;= best) ? spots[0].name : bestName;
+const vEl = document.getElementById(&quot;wb-verdict&quot;);
+if (hist.length &lt; 3) {
+vEl.style.borderColor = &quot;#38bdf8&quot;;
+vEl.textContent = zh ? `⏳ 稳定采集中 (${hist.length}/3)... 请保持不动 4 秒` : `⏳ Hold still (${hist.length}/3)... stabilizing score`;
+} else if (x.v6Blackhole) {
+vEl.style.borderColor = &quot;#ef4444&quot;;
+vEl.textContent = zh ? &quot;🚨 发现 IPv6 黑洞 — 请在移动网络配置断开重连&quot; : &quot;🚨 IPv6 Blackhole — Reconnect mobile data in router&quot;;
+} else if (x.sm &gt;= topBest - 2 &amp;&amp; x.sm &gt;= 74) {
+vEl.style.borderColor = &quot;#22c55e&quot;;
+vEl.textContent = zh ? `🏆 当前就是目前最佳！（${x.sm} / 100 分）` : `🏆 BEST SPOT SO FAR! (Score ${x.sm}/100)`;
+} else if (topBest - x.sm &gt;= 8) {
+vEl.style.borderColor = &quot;#f59e0b&quot;;
+vEl.textContent = zh ? `⬇️ 比最高低 -${topBest - x.sm} 分 — 退回「${topName} (${topBest}分)」` : `⬇️ WORSE (-${topBest - x.sm}) — Go back to ${topName} (${topBest})`;
+} else {
+vEl.style.borderColor = &quot;#38bdf8&quot;;
+vEl.textContent = zh ? `🔎 当前 ${x.sm} 分（最高 ${topBest} 分）— 可继续挪窗或转 45°` : `🔎 Score ${x.sm}/100 (Best: ${topBest}) — Try another spot/angle`;
+}
+const warns = [];
+if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：WAN 仅 fe80::，请断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole: WAN is fe80:: only — reconnect mobile data&quot;);
+if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身温度 ${x.temp}°C 偏高，避免阳光直晒` : `🔥 Warm (${x.temp}°C) — avoid direct sunlight &amp; keep vents clear`);
+if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内小区跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} cell flips in 30s)`);
+document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
+const se = document.getElementById(&quot;wb-score&quot;); se.textContent = x.sc; se.style.color = col(x.sc);
+document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 82 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 50 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
+document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
+document.getElementById(&quot;wb-tech&quot;).innerHTML =
+`${x.mode} ${x.band} (${x.bw}MHz) · PCI ${x.pci}&lt;br/&gt;RSRP: ${x.rsrp ?? &quot;-&quot;} dBm · SINR: ${x.sinr ?? &quot;-&quot;} dB · Rank: ${x.rank ?? &quot;-&quot;} · BLER: ${x.bler ?? &quot;-&quot;}%&lt;br/&gt;Co-Ch Gap: ${x.gap ?? &quot;-&quot;} dB · Temp: ${x.temp ?? &quot;-&quot;}°C · CPU: ${x.cpu ?? &quot;-&quot;}%`;
+};
+let pciWin = [];
+const poll = async () =&gt; {
+try {
+const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(133), cgi(1015), cgi(1016)]);
+if (!net.success) throw new Error(&quot;Session expired&quot;);
+const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
+const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 20);
+const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
+const rank = num(is5g ? net.rank_5g : net.rank_4g), bler = num(is5g ? net.bler_5g : net.bler_4g);
+const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;);
+const band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
+let strongCo = null;
+String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
+const p = e.split(&quot;,&quot;);
+if (p.length &gt;= 3 &amp;&amp; p[0].trim() === freq) {
+const nr = num(p[2]);
+if (nr !== null &amp;&amp; (strongCo === null || nr &gt; strongCo)) strongCo = nr;
+}
+});
+const gap = (rsrp !== null &amp;&amp; strongCo !== null) ? rsrp - strongCo : null;
+const temp = tmpR.success ? lastCsv(tmpR.graph_temperature) : null;
+const cpu = cpuR.success ? lastCsv(cpuR.graph_usage_rate) : null;
+const wanV6 = String(r133.wan_ipv6_ip || &quot;&quot;), v6Blackhole = !!r133.wan_ipv6_dns &amp;&amp; (!wanV6 || wanV6.toLowerCase().startsWith(&quot;fe80:&quot;));
+const now = Date.now();
+if (pci) pciWin.push([now, pci]);
+pciWin = pciWin.filter((x) =&gt; now - x[0] &lt;= 30000);
+let flips = 0;
+for (let i = 1; i &lt; pciWin.length; i++) if (pciWin[i][1] !== pciWin[i - 1][1]) flips++;
+let sc = (is5g ? (bw &gt;= 80 ? 17 : 13) : 8);
+if (rsrp !== null) sc += Math.max(0, Math.min(22, ((rsrp + 112) / 40) * 22));
+if (sinr !== null) sc += Math.max(0, Math.min(28, (sinr / 22) * 28));
+sc += 3 + (rank &gt;= 4 ? 10 : rank &gt;= 2 ? 8 : rank === 1 ? 2.5 : 5);
+sc += bler !== null ? Math.max(0, Math.min(7, (1 - bler / 10) * 7)) : 4;
+sc += gap !== null ? Math.max(0, Math.min(5, (gap / 12) * 5)) : 5;
+sc += Math.max(0, 5 - flips * 1.5);
+if (temp !== null &amp;&amp; temp &gt;= 82) sc -= (temp &gt;= 85 ? 6 : 3);
+sc = Math.max(0, Math.min(100, Math.round(sc)));
+hist.push({ score: sc });
+if (hist.length &gt; 20) hist.shift();
+const r5 = hist.slice(-5);
+const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
+if (hist.length &gt;= 3 &amp;&amp; sm &gt; best) { best = sm; bestName = `Prev (${curDeg}°)`; }
+beep(sc);
+lastSnap = { sc, sm, mode, band, bw, pci, rsrp, sinr, rank, bler, gap, temp, cpu, v6Blackhole, flips };
+drawSnap(lastSnap);
+} catch (e) {
+document.getElementById(&quot;wb-verdict&quot;).textContent = &quot;Error: &quot; + e.message;
+}
+};
+renderUiText();
+poll();
+timer = setInterval(poll, 2000);
+})();</textarea>
+      <ol>
+        <li>Tap the green <strong>Copy Bookmarklet Code</strong> button above.</li>
+        <li>Bookmark any page in Safari / Chrome and name it <code>FWA Score</code>.</li>
+        <li>Edit that bookmark, clear its URL field, paste the copied <code>javascript:...</code> code, and save.</li>
+        <li>Connect your phone to your FWA router Wi-Fi and log in to <code>http://192.168.8.1</code> as usual.</li>
+        <li>While on the router page, tap your <strong><code>FWA Score</code></strong> bookmark — the full-screen 0–100 Score Finder &amp; 360° Compass opens instantly (with 1-tap EN/中文 switch &amp; audio beep)!</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Option 2: Android Termux Full Web Server (Includes 60s Chart &amp; 5s Speed Check)</h2>
+      <ol>
+        <li>Install Termux on Android and unzip this package.</li>
+        <li>Run: <code>bash Android_Termux_Start.sh</code></li>
+        <li>Open <code>http://127.0.0.1:8765</code> in your phone browser.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Chinese -->
+  <div id="sec-zh" class="hidden">
+    <div class="card">
+      <div class="muted">零电脑、免装 App、无跨域限制：直接注入路由器后台 <code>http://192.168.8.1</code> 同源运行，支持 iPhone Safari 与 Android Chrome，把 12 项射频与散热指标浓缩为一个 <strong>0–100 直观分数</strong> + 360° 朝向罗盘！</div>
+    </div>
+    <div class="card">
+      <h2>方式一：iOS / Android 浏览器书签版（推荐 · 30 秒搞定）</h2>
+      <p style="margin:6px 0 10px;">
+        <button class="btn green" onclick="copyBm('zh')">📋 一键复制书签代码</button>
+      </p>
+      <ol>
+        <li>点击上方绿色 <strong>一键复制书签代码</strong> 按钮。</li>
+        <li>在手机浏览器里把任意网页加入书签，改名为 <code>FWA Score</code>（或 <code>5G寻位</code>）。</li>
+        <li>编辑刚保存的书签，清空网址栏，粘贴复制的 <code>javascript:...</code> 代码并保存。</li>
+        <li>手机连上 CPE 的 Wi-Fi，正常打开 <code>http://192.168.8.1</code> 登录管理后台。</li>
+        <li>在后台页面里点一下书签 <strong><code>FWA Score</code></strong>，立刻弹出全屏 0–100 分数寻位仪与 360° 罗盘（右上角支持一键切换中英文）！</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>方式二：Android Termux 本地完整版（含 60 秒走势图 + 5 秒测速）</h2>
+      <ol>
+        <li>在安卓安装 Termux 并解压本压缩包。</li>
+        <li>执行：<code>bash Android_Termux_Start.sh</code></li>
+        <li>手机浏览器打开 <code>http://127.0.0.1:8765</code> 即可。</li>
+      </ol>
+    </div>
+  </div>
+</div>
+<script>
+let cur = "en";
+function toggleL() {
+  cur = cur === "en" ? "zh" : "en";
+  document.getElementById("sec-en").classList.toggle("hidden", cur !== "en");
+  document.getElementById("sec-zh").classList.toggle("hidden", cur !== "zh");
+  document.getElementById("lBtn").textContent = cur === "en" ? "中文" : "EN";
+}
+function copyBm(l) {
+  const el = document.getElementById("bmCode");
+  el.select(); el.setSelectionRange(0, el.value.length);
+  const msg = l === "zh" ? "✅ 已复制！请去浏览器编辑任意书签并将网址替换为此代码。" : "✅ Copied! Edit any bookmark in your browser and replace its URL with this code.";
+  if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(() => alert(msg));
+  else { document.execCommand("copy"); alert(msg); }
+}
+</script>
+</body>
+</html>
