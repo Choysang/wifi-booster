@@ -4,7 +4,7 @@
 > **English (Default)** | [中文说明](#中文说明)
 
 An **evidence-first** home Wi-Fi, router, and 5G/4G FWA (CPE) diagnostic toolkit + cross-platform **AI Agent Skill**.  
-Now in **v2.0** with a **Score-First (0–100) Visual FWA Signal Finder** that works on **both Mobile (iOS / Android) and PC (Windows / macOS / Linux)**, with 1-click **EN / 中文** switching.
+Now in **v2.1** with a **Physics-Grounded (Shannon Capacity + Water-Bucket Hard Caps) Score-First Visual FWA Signal Finder** that works on **both Mobile (iOS / Android) and PC (Windows / macOS / Linux)**, with 4-step guided prompts, plain-language metric explanations, 5s Real QoE calibration, and 1-click **EN / 中文** switching.
 
 ---
 
@@ -34,13 +34,18 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 
 | Package | File | Best For |
 |---|---|---|
-| **💻 PC Package** | [releases/wifi-booster-PC-v2.0.zip](releases/wifi-booster-PC-v2.0.zip) | Windows 1-click `.bat` suite (Visual Web FWA Finder + Full 4-step Audit + 60s Auto-Rollback PC Tuner + Zero-Python Terminal Finder); macOS/Linux via `python3 scripts/fwa_web_finder.py` |
-| **📱 Mobile Package** | [releases/wifi-booster-Mobile-v2.0.zip](releases/wifi-booster-Mobile-v2.0.zip) | **iOS Safari & Android Chrome Zero-PC Bookmarklet** (runs same-origin on `192.168.8.1`, zero CORS, zero app install) + **Android Termux** full local web server |
+| **💻 PC Package** | [releases/wifi-booster-PC-v2.1.zip](releases/wifi-booster-PC-v2.1.zip) | Windows 1-click `.bat` suite (Visual Web FWA Finder v2.1 + Full 4-step Audit + 60s Auto-Rollback PC Tuner + Zero-Python Terminal Finder); macOS/Linux via `python3 scripts/fwa_web_finder.py` |
+| **📱 Mobile Package** | [releases/wifi-booster-Mobile-v2.1.zip](releases/wifi-booster-Mobile-v2.1.zip) | **iOS Safari & Android Chrome Zero-PC Bookmarklet** (runs same-origin on `192.168.8.1`, zero CORS, zero app install) + **Android Termux** full local web server |
 
-### What Makes the v2.0 FWA Signal Score Finder Intuitive?
-- **Judge straight by one 0–100 Score**: Big circular gauge + instant traffic-light verdict (**🏆 BEST SPOT SO FAR** / **⬆️ GETTING BETTER** / **⬇️ WORSE — Go back to #1**).
-- **360° Interactive Orientation Compass**: Rotate your CPE 45° clockwise, wait 6 seconds, tap the slice — the winning angle lights up green with a 👑.
-- **All 12 Factors Scored Automatically Behind the Scenes** (tucked cleanly inside an expandable Technical Details drawer):
+### What Makes the v2.1 FWA Signal Score Finder Intuitive & Scientifically Sound?
+- **Guided Every Step of the Way**: Interactive **4-Step Action Guide Bar** (`Place Near Window` → `Spin 45° & Tap Compass` → `Save & Compare Rooms` → `5s Real-Speed Proof`) + dynamic **"👉 Next action"** coaching + **"✨ Expected Experience"** plain-language summary.
+- **Physics-Grounded Scoring (`v2.1` Strong QoE Correlation)**:
+  - **Multiplicative Effective Capacity (0–54 pts)**: `Carrier Bandwidth (5G/4G MHz) × Shannon log2(1 + SNR_linear) × MIMO Rank × (1 − BLER)` — mirrors real 5G NR throughput scaling instead of naive linear addition.
+  - **Non-Linear Uplink Margin (0–22 pts)**: Captures the sharp real-world RSRP cliff below `-95 dBm` that drives upload Bufferbloat.
+  - **Load, Co-Channel Isolation & Stability (0–24 pts)**: RSRQ cell load + neighbor dominance gap + 30s anti-ping-pong stability.
+  - **Water-Bucket Hard Caps**: Fatal issues immediately cap the headline score (`IPv6 blackhole ≤54`, `BLER ≥10% ≤48`, `SINR ≤0 dB ≤42`, `RSRP ≤-108 dBm ≤40`, `Modem Temp ≥85°C ≤65`) so a bad experience can never hide behind a green score.
+  - **5s Real QoE Calibration**: Verifies actual Cloudflare download + 1.1.1.1 ping/jitter/loss and explicitly flags **cell-tower congestion** when RF score ≥78 yet real speed <30 Mbps (plus reminds you to verify indoor 5 GHz Wi-Fi backhaul at your desk).
+- **Plain-Language Glossary for All 12 Factors** (tucked cleanly inside an expandable drawer with zero jargon barrier):
   1. Carrier Generation & Bandwidth (`5G SA/NSA` vs `4G`, `100 MHz` vs `20 MHz`, CA) — prevents narrow 4G from falsely outscoring 5G n78
   2. Signal Power (`RSRP`)
   3. Signal-to-Noise Ratio (`SINR`)
@@ -75,8 +80,8 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 - *"My upload saturates the network and causes lag spikes — run a Bufferbloat, RRUL, and dual-stack IPv6 blackhole audit."*
 
 ### Standalone Quick Usage (No AI Needed)
-- **PC (Windows)**: Unzip `wifi-booster-PC-v2.0.zip` and double-click `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` (macOS/Linux: `python3 scripts/fwa_web_finder.py`). Open the LAN URL on your phone if on the same Wi-Fi.
-- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.0.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
+- **PC (Windows)**: Unzip `wifi-booster-PC-v2.1.zip` and double-click `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` (macOS/Linux: `python3 scripts/fwa_web_finder.py`). Open the LAN URL on your phone if on the same Wi-Fi.
+- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.1.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
 
 ---
 
@@ -111,13 +116,13 @@ python3 -m unittest discover -s tests -v   # macOS / Linux
 `wifi-booster` 是一套**证据优先**的家庭 Wi-Fi、路由器与 5G/4G 插卡 CPE（FWA）诊断优化工具集 + 标准 AI Agent Skill，支持 **默认英文 + 一键切换中/英双语（`EN / 中文`）**。
 
 ### 分别打包好的独立压缩包（下载解压即用）
-- **电脑端完整包**：[releases/wifi-booster-PC-v2.0.zip](releases/wifi-booster-PC-v2.0.zip)
+- **电脑端完整包**：[releases/wifi-booster-PC-v2.1.zip](releases/wifi-booster-PC-v2.1.zip)
   - 双击 `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` 启动可视化网页版（支持电脑本机 + 手机同 Wi-Fi 打开；若防火墙拦截可右键管理员运行 `7_允许手机局域网访问8765端口`）
-  - 也内置严格串行 4 步网络诊断、60 秒断网自动回滚网卡调优、改前/改后对比表和零 Python 依赖的 PowerShell 终端寻位仪
-- **手机端独立包**：[releases/wifi-booster-Mobile-v2.0.zip](releases/wifi-booster-Mobile-v2.0.zip)
-  - **iOS / Android 零电脑零 App 书签版**：打开 `mobile-setup-guide.html` 一键复制书签代码，登录 `http://192.168.8.1` 后点书签即弹出全屏 0–100 分数寻位仪 + 360° 朝向罗盘 + 音频蜂鸣（同源无 CORS、不存密码）
+  - 内置 4 步交互式操作引导条、v2.1 香农容量+木桶短板硬封顶打分、12 项白话指标解释、5 秒实测体感分校核（自动识别高信号低网速的基站拥堵），以及严格串行 4 步诊断与 60 秒断网自动回滚网卡调优
+- **手机端独立包**：[releases/wifi-booster-Mobile-v2.1.zip](releases/wifi-booster-Mobile-v2.1.zip)
+  - **iOS / Android 零电脑零 App 书签版**：打开 `mobile-setup-guide.html` 一键复制书签代码，登录 `http://192.168.8.1` 后点书签即弹出全屏 v2.1 分数寻位仪 + 3 步操作引导 + 白话指标解释 + 360° 朝向罗盘 + 音频蜂鸣（同源无 CORS、不存密码）
   - **Android Termux 本地完整版**：解压后执行 `bash Android_Termux_Start.sh`，浏览器打开 `http://127.0.0.1:8765`
 
 ### 核心亮点
-- **直观分数决策**：把 5G 制式带宽、RSRP、SINR、RSRQ、MIMO Rank、BLER、同频邻区差、30 秒乒乓切换、机身温度（实机曾抓到 79°C 高温提醒）、CPU 负载、IPv6 黑洞与本地跳延迟浓缩为一个 **0–100 分**，首屏直接提示「🏆 当前最佳 / ⬆️ 正在变好 / ⬇️ 退回冠军点」，底层专业参数收在可展开折叠区。
+- **科学打分 × 新手直觉**：采用 **香农非线性 SINR 曲线 × MIMO × (1−BLER) 乘性有效容量 + 非线性上行 RSRP 曲线 + 木桶短板硬封顶（IPv6 黑洞≤54、BLER≥10%≤48、SINR≤0≤42、高温≥85°C≤65）**，并配「5 秒真机验速（Real QoE）」与书桌 Wi-Fi 回程核对，让 0–100 分与真实上网流畅度强正相关。
 - 完整脱敏实测探索报告与竞品对标见 [docs/EXPLORATION_REPORT.md](docs/EXPLORATION_REPORT.md)。

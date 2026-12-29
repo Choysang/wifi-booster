@@ -89,7 +89,7 @@ class TestCompareBaselines(unittest.TestCase):
             re.compile(r"IMEI\s*[:=]\s*\d{15}", re.IGNORECASE),
             re.compile(r"ICCID\s*[:=]\s*\d{18,22}", re.IGNORECASE),
         ]
-        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "references", ROOT / "scripts", ROOT / "docs", ROOT / "launchers"]
+        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "references", ROOT / "scripts", ROOT / "mobile", ROOT / "docs", ROOT / "launchers"]
         files: list[Path] = []
         for item in checked_dirs:
             if item.is_file():

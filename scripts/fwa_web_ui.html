@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>wifi-booster · FWA Signal Score Finder</title>
+<title>wifi-booster v2.1 · FWA Signal Score Finder</title>
 <style>
   :root {
     --bg: #070c18; --card: #11192d; --card2: #18233d; --border: #253459;
@@ -11,10 +11,10 @@
     --green: #22c55e; --yellow: #f59e0b; --red: #ef4444; --cyan: #38bdf8;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
-  .wrap { max-width: 820px; margin: 0 auto; padding: 12px; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 12px; }
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .brand { font-size: 18px; font-weight: 800; letter-spacing: .2px; }
+  .brand { font-size: 18px; font-weight: 800; }
   .brand span { color: var(--cyan); }
   .top-right { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--card2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
@@ -23,6 +23,13 @@
   .pill.bad { color: #fecaca; border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.2); font-weight: 700; }
   .lang-btn { cursor: pointer; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; background: #1e293b; border: 1px solid var(--cyan); color: var(--cyan); }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .guide-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+  @media (max-width: 680px) { .guide-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .gstep { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 9px 10px; font-size: 12px; transition: border-color .25s, background .25s; }
+  .gstep.active { border-color: var(--cyan); background: rgba(56,189,248,.10); }
+  .gstep.done { border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.08); }
+  .gstep b { display: block; font-size: 12px; color: var(--text); margin-bottom: 2px; }
+  .gstep span { color: var(--muted); font-size: 11px; line-height: 1.35; display: block; }
   .verdict { border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; border: 2px solid var(--border); transition: all .3s; text-align: center; }
   .verdict.best { background: linear-gradient(135deg, rgba(34,197,94,.22), rgba(56,189,248,.10)); border-color: var(--green); box-shadow: 0 0 24px rgba(34,197,94,.18); }
   .verdict.rising { background: linear-gradient(135deg, rgba(56,189,248,.18), rgba(34,197,94,.08)); border-color: var(--cyan); }
@@ -30,15 +37,16 @@
   .verdict.bad { background: linear-gradient(135deg, rgba(239,68,68,.22), rgba(245,158,11,.10)); border-color: var(--red); }
   .verdict-title { font-size: 18px; font-weight: 900; }
   .verdict-sub { font-size: 13px; color: #cbd5e1; margin-top: 4px; }
-  .score-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+  .score-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
   .gauge-wrap { position: relative; width: 176px; height: 176px; }
   .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .gauge-num { font-size: 56px; font-weight: 900; line-height: 1; }
   .gauge-of { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .gauge-grade { font-size: 15px; font-weight: 800; margin-top: 3px; }
+  .qoe-feel { font-size: 13px; color: #e2e8f0; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; max-width: 600px; }
   .score-meta { font-size: 13px; color: var(--muted); }
   .score-meta b { color: var(--text); }
-  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; margin-top: 4px; }
   .btn { cursor: pointer; border: none; border-radius: 11px; padding: 10px 15px; font-size: 14px; font-weight: 700; color: #fff; background: #2563eb; transition: transform .1s, opacity .15s; }
   .btn:active { transform: scale(.97); opacity: .85; }
   .btn.secondary { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
@@ -56,21 +64,24 @@
   .sector:hover { opacity: .88; }
   .alert { padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
   .alert.red { background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.45); color: #fecaca; }
+  .alert.amber { background: rgba(245,158,11,.15); border: 1px solid rgba(245,158,11,.45); color: #fde68a; }
   .alert.green { background: rgba(34,197,94,.13); border: 1px solid rgba(34,197,94,.38); color: #bbf7d0; }
   .lan-banner { font-size: 12px; color: var(--cyan); background: rgba(56,189,248,.10); border: 1px solid rgba(56,189,248,.32); padding: 9px 12px; border-radius: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); font-size: 12px; }
   details { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
-  summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--text); list-style: none; display: flex; justify-content: space-between; align-items: center; }
   summary::-webkit-details-marker { display: none; }
-  .lamps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 12px; }
-  @media (max-width: 640px) { .lamps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .lamp { padding: 8px 10px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border); background: var(--card2); display: flex; flex-direction: column; gap: 2px; }
+  .lamps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  @media (max-width: 640px) { .lamps { grid-template-columns: 1fr; } }
+  .lamp { padding: 9px 11px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border); background: var(--card2); display: flex; flex-direction: column; gap: 3px; }
   .lamp.ok { border-color: rgba(34,197,94,.4); background: rgba(34,197,94,.07); }
   .lamp.warn { border-color: rgba(245,158,11,.45); background: rgba(245,158,11,.09); }
   .lamp.bad { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.13); }
-  .lamp span { font-size: 11px; color: var(--muted); }
+  .lamp .val { color: var(--cyan); font-weight: 700; font-size: 12px; }
+  .lamp .desc { color: var(--muted); font-size: 11px; line-height: 1.4; }
+  .formula-box { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; margin-top: 10px; }
   .chart-box { width: 100%; height: 110px; background: #0b1222; border-radius: 10px; border: 1px solid var(--border); padding: 6px; margin-top: 10px; }
   .hidden { display: none !important; }
 </style>
@@ -89,13 +100,13 @@
 
   <div id="lanBanner" class="lan-banner hidden">
     <span id="lanText"></span>
-    <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="copyLanUrl()" data-i18n="copyUrl">Copy URL</button>
+    <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="copyLanUrl()" data-i18n="copyUrl">Copy Mobile URL</button>
   </div>
 
   <!-- Login Card -->
   <div class="card" id="loginCard">
-    <div style="font-weight:800;font-size:16px;margin-bottom:4px;" data-i18n="loginTitle">Connect to Your 5G / 4G FWA Router (CPE)</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;" data-i18n="loginDesc">Combines all 12 cellular &amp; hardware factors into one simple 0–100 Score so you immediately know which spot and direction is best.</div>
+    <div style="font-weight:800;font-size:16px;margin-bottom:4px;" data-i18n="loginTitle">Step 0 · Connect to Your 5G / 4G FWA Router (CPE)</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;" data-i18n="loginDesc">Combines 12 real physics &amp; hardware factors into one 0–100 Score strongly correlated with real speed &amp; smoothness. Higher score = faster &amp; steadier internet.</div>
     <div class="grid2">
       <div>
         <label data-i18n="lblProvider">CPE Adapter</label>
@@ -106,16 +117,16 @@
         </select>
       </div>
       <div>
-        <label data-i18n="lblIp">Router IP</label>
+        <label data-i18n="lblIp">Router IP (printed on back sticker)</label>
         <input id="routerIp" value="192.168.8.1" />
       </div>
       <div>
-        <label data-i18n="lblUser">Username</label>
+        <label data-i18n="lblUser">Admin Username</label>
         <input id="username" value="admin" />
       </div>
       <div>
         <label data-i18n="lblPass">Admin Password (RAM only, never saved)</label>
-        <input id="password" type="text" autocomplete="off" placeholder="Router sticker Password" />
+        <input id="password" type="text" autocomplete="off" placeholder="Case-sensitive sticker Password" />
       </div>
     </div>
     <div id="loginErr" class="alert red hidden" style="margin-top:10px;"></div>
@@ -127,17 +138,37 @@
 
   <!-- Score-First Live Dashboard -->
   <div id="dash" class="hidden">
+    <!-- 4-Step Interactive Action Guide (Always tells you what to do next!) -->
+    <div class="guide-bar">
+      <div class="gstep active" id="gs1">
+        <b data-i18n="gs1t">Step 1 · Place Near Window</b>
+        <span data-i18n="gs1d">Put router high near a window (out of direct sun) and hold still 6s for a stable score.</span>
+      </div>
+      <div class="gstep" id="gs2">
+        <b data-i18n="gs2t">Step 2 · Spin 45° &amp; Tap Compass</b>
+        <span data-i18n="gs2d">Rotate router 45° clockwise, wait 6s, tap each compass slice to find the 👑 highest-scoring angle.</span>
+      </div>
+      <div class="gstep" id="gs3">
+        <b data-i18n="gs3t">Step 3 · Save &amp; Compare Rooms</b>
+        <span data-i18n="gs3d">Tap "Save Spot", try 2–3 windows/rooms; the table ranks them automatically by score.</span>
+      </div>
+      <div class="gstep" id="gs4">
+        <b data-i18n="gs4t">Step 4 · 5s Real-Speed Proof</b>
+        <span data-i18n="gs4d">At your #1 spot, tap "5s Speed Check" to verify real Mbps/ping, then check Wi-Fi at your desk.</span>
+      </div>
+    </div>
+
     <!-- 1. Giant Direct Decision Banner -->
     <div class="verdict" id="verdictBanner">
       <div class="verdict-title" id="verdictTitle">⏳ Hold still 4s to stabilize...</div>
       <div class="verdict-sub" id="verdictSub">Averaging 5 samples to prevent jitter misreads.</div>
     </div>
 
-    <!-- Critical alerts (Temp >=75C / IPv6 Blackhole / Ping-Pong) -->
+    <!-- Critical alerts (Temp >=75C / IPv6 Blackhole / Ping-Pong / Hard Caps) -->
     <div id="warningsBox"></div>
     <div id="spotTestOut" class="alert green hidden"></div>
 
-    <!-- 2. Clean 0-100 Score Hero -->
+    <!-- 2. Clean 0-100 Score Hero + Plain-Language Real-World Experience -->
     <div class="card">
       <div class="score-hero">
         <div class="gauge-wrap">
@@ -152,8 +183,9 @@
             <div class="gauge-grade" id="gradeText">--</div>
           </div>
         </div>
+        <div class="qoe-feel" id="qoeFeelLine">--</div>
         <div class="score-meta" id="smoothSub"></div>
-        <div style="font-size:13px;color:#cbd5e1;max-width:560px;" id="adviceLine"></div>
+        <div style="font-size:13px;color:var(--cyan);max-width:600px;" id="adviceLine"></div>
         <div class="btn-row">
           <button class="btn green" onclick="bookmarkSpot()" id="markBtn">📍 Save Spot</button>
           <button class="btn secondary" id="beepBtn" onclick="toggleBeep()">🔇 Beep: Off</button>
@@ -168,9 +200,9 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <div>
           <div style="font-weight:800;font-size:15px;" data-i18n="compassTitle">🧭 360° Orientation Score Compass</div>
-          <div style="font-size:12px;color:var(--muted);" data-i18n="compassHint">Rotate your router 45° clockwise, wait 6s, then tap the slice to record its score. Higher score = better direction.</div>
+          <div style="font-size:12px;color:var(--muted);" data-i18n="compassHint">Built-in router antennas are directional. Rotate 45° clockwise, wait 6s, and tap the matching slice. Pick the greenest 👑 slice!</div>
         </div>
-        <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="resetCompass()" data-i18n="btnClearCompass">Reset Compass</button>
+        <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="resetCompass()" data-i18n="btnClearCompass">Reset</button>
       </div>
       <div class="compass-layout">
         <svg id="compassSvg" class="compass-svg" viewBox="0 0 240 240"></svg>
@@ -181,7 +213,10 @@
     <!-- 4. Spot Score Leaderboard -->
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <div style="font-weight:800;font-size:15px;" data-i18n="lbTitle">🏆 Saved Spots Ranking (By Score)</div>
+        <div>
+          <div style="font-weight:800;font-size:15px;" data-i18n="lbTitle">🏆 Saved Spots Ranking (RF Score + Real Speed Proof)</div>
+          <div style="font-size:12px;color:var(--muted);" data-i18n="lbSub">Compare 2–3 rooms/windows side by side. If a spot scores 80+ yet 5s Speed is slow, the local tower is congested (try a different facing window).</div>
+        </div>
         <div style="display:flex;gap:6px;">
           <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="exportSpots()" data-i18n="btnExport">Copy Table</button>
           <button class="btn secondary" style="padding:5px 10px;font-size:12px;" onclick="clearSpots()" data-i18n="btnClear">Clear</button>
@@ -194,8 +229,8 @@
             <tr>
               <th data-i18n="thRank">Rank</th>
               <th data-i18n="thSpot">Spot / Angle</th>
-              <th data-i18n="thScore">Score</th>
-              <th data-i18n="thSpeed">5s Check</th>
+              <th data-i18n="thScore">RF Score</th>
+              <th data-i18n="thSpeed">5s Real QoE / Speed</th>
               <th data-i18n="thTemp">Temp</th>
             </tr>
           </thead>
@@ -203,23 +238,24 @@
         </table>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-top:8px;" data-i18n="wifiBackhaulTip">
-        💡 After picking the #1 window spot, check Wi-Fi signal at your actual desk (aim for ≥ -62 dBm) so thick walls don't bottleneck your 5G speed.
+        💡 Final check: After placing the router at #1, sit at your actual desk and verify 5 GHz Wi-Fi strength (≥ -62 dBm). If thick walls block Wi-Fi, connect a LAN cable to an indoor AP.
       </div>
     </div>
 
-    <!-- 5. Collapsible 12-Factor Technical Details (Hidden by default for clean UX!) -->
+    <!-- 5. Collapsible 12-Factor Technical Guide & Plain-Language Glossary -->
     <details id="techDetails">
       <summary>
-        <span data-i18n="techSummary">🔬 Technical Details (All 12 RF &amp; Hardware Factors + 60s Chart)</span>
+        <span data-i18n="techSummary">🔬 What Does Each Metric Mean? &amp; How the 0–100 Score Is Calculated (12 Factors)</span>
         <span style="font-size:12px;color:var(--cyan);" data-i18n="techToggle">Expand ▾</span>
       </summary>
+      <div class="formula-box" id="formulaBox"></div>
       <div style="font-size:12px;color:var(--cyan);margin-top:10px;font-weight:700;" id="modeLine">--</div>
       <div class="lamps" id="lampsGrid"></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:10px;" data-i18n="nbTitle">Co-channel Neighbor Interference:</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:10px;" data-i18n="nbTitle">Co-channel Neighbor Towers (closer signal = stronger interference):</div>
       <div id="neighborsBox" style="font-size:12px;background:var(--card2);padding:8px 10px;border-radius:9px;border:1px solid var(--border);color:var(--muted);margin-top:4px;">--</div>
       <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:10px;">
         <span data-i18n="chartTitle">60s Live Trend</span>
-        <span><span style="color:var(--cyan);">● Score</span> &nbsp; <span style="color:var(--green);">● SINR</span></span>
+        <span><span style="color:var(--cyan);">● Score (0-100)</span> &nbsp; <span style="color:var(--green);">● SINR (dB)</span></span>
       </div>
       <svg id="trendSvg" class="chart-box" viewBox="0 0 600 100" preserveAspectRatio="none"></svg>
     </details>
@@ -234,60 +270,78 @@ const I18N = {
     online: "Live",
     copyUrl: "Copy Mobile URL",
     lanPrefix: "📱 Open on your phone (same Wi-Fi): ",
-    loginTitle: "Connect to Your 5G / 4G FWA Router (CPE)",
-    loginDesc: "Combines all 12 cellular & hardware factors into one simple 0–100 Score so you immediately know which spot and direction is best.",
+    loginTitle: "Step 0 · Connect to Your 5G / 4G FWA Router (CPE)",
+    loginDesc: "Combines 12 real physics & hardware factors into one 0–100 Score strongly correlated with real speed & smoothness. Higher score = faster & steadier internet.",
     lblProvider: "CPE Adapter",
-    lblIp: "Router IP",
-    lblUser: "Username",
+    lblIp: "Router IP (printed on back sticker)",
+    lblUser: "Admin Username",
     lblPass: "Admin Password (RAM only, never saved)",
     btnConnect: "Start Signal Finder",
     btnDemo: "Try Demo Mode",
     btnDisconnect: "Disconnect",
+    gs1t: "Step 1 · Window Spot",
+    gs1d: "Place router high near a window (out of direct sun) and hold still 6s to stabilize.",
+    gs2t: "Step 2 · Spin 45°",
+    gs2d: "Rotate 45° clockwise, wait 6s, tap each compass slice to find the 👑 best angle.",
+    gs3t: "Step 3 · Save & Compare",
+    gs3d: "Tap 'Save Spot' and test 2–3 windows/rooms; the table ranks them by score.",
+    gs4t: "Step 4 · 5s Real Proof",
+    gs4d: "At #1 spot, tap '5s Speed Check' to confirm real Mbps/ping & check desk Wi-Fi.",
     saveSpot: "📍 Save Spot",
     beepOn: "🔊 Beep: On",
     beepOff: "🔇 Beep: Off",
     speedBtn: "⚡ 5s Speed Check",
-    speedRunning: "⏳ Testing...",
+    speedRunning: "⏳ Testing (6s)...",
     compassTitle: "🧭 360° Orientation Score Compass",
-    compassHint: "Rotate your router 45° clockwise, wait 6s, then tap the slice to record its score. Higher score = better direction.",
+    compassHint: "Built-in router antennas are directional. Rotate 45° clockwise, wait 6s, and tap the matching slice. Pick the greenest 👑 slice!",
     btnClearCompass: "Reset",
-    compassEmpty: "👆 Start by tapping <strong>0°</strong> (facing window), then rotate 45° clockwise, wait 6s, and tap the next slice.",
+    compassEmpty: "👆 Put the router near a window, face it straight outside, wait 6s and tap <strong>0°</strong>. Then rotate 45° clockwise and repeat.",
     compassBestCenter: "Best",
-    lbTitle: "🏆 Saved Spots Ranking (By Score)",
+    lbTitle: "🏆 Saved Spots Ranking (RF Score + Real Speed Proof)",
+    lbSub: "Compare 2–3 windows/rooms side by side. If RF score is 80+ yet 5s Speed is slow, the tower is congested (try facing another direction).",
     btnExport: "Copy Table",
     btnClear: "Clear",
-    thRank: "Rank", thSpot: "Spot / Angle", thScore: "Score", thSpeed: "5s Check", thTemp: "Temp",
-    noSpots: "Move to a window, wait 6s, and tap '📍 Save Spot' to rank locations by score.",
-    wifiBackhaulTip: "💡 After picking the #1 window spot, check Wi-Fi signal at your actual desk (aim for ≥ -62 dBm) so indoor walls don't bottleneck 5G speed.",
-    techSummary: "🔬 Technical Details (All 12 RF & Hardware Factors + 60s Chart)",
+    thRank: "Rank", thSpot: "Spot / Angle", thScore: "RF Score", thSpeed: "5s Real QoE / Speed", thTemp: "Temp",
+    noSpots: "Hold still 6s at a window, then tap '📍 Save Spot' to rank locations automatically.",
+    wifiBackhaulTip: "💡 Final check: Sit at your desk and check 5 GHz Wi-Fi signal (aim for ≥ -62 dBm) so indoor walls don't bottleneck your 5G speed.",
+    techSummary: "🔬 What Does Each Metric Mean? & How the 0–100 Score Is Calculated (12 Factors)",
     techToggle: "Expand ▾",
-    nbTitle: "Co-channel Neighbor Interference:",
-    nbNone: "No strong competing neighbors (clean)",
+    nbTitle: "Co-channel Neighbor Towers (smaller dB gap = stronger interference):",
+    nbNone: "No strong competing neighbor towers (very clean)",
     chartTitle: "60s Live Score & SINR Trend",
-    promptSpot: "Name this spot (e.g. Living Room Window / Balcony):",
+    promptSpot: "Name this spot (e.g. Living Room East Window / Balcony):",
     spotDefault: "Spot",
-    copiedTable: "Copied Markdown ranking table!",
+    copiedTable: "Copied Markdown comparison table!",
     copiedUrl: "Copied mobile URL: ",
-    stStabilizing: (n) => `⏳ Hold still (${n}/3)... stabilizing score`,
-    stStabilizingSub: "Averaging 5 samples so brief fluctuations don't fool you.",
-    stAlertV6: "🚨 IPv6 Blackhole Detected — Reconnect mobile data in router admin",
-    stAlertTemp: (t) => `🔥 Overheating (${t}°C) — Move out of direct sunlight`,
-    stAlertSub: (sm) => `Current score is ${sm}/100, but fix the warning above before finalizing.`,
+    stStabilizing: (n) => `⏳ Step 1 · Hold still (${n}/3)... stabilizing score`,
+    stStabilizingSub: "Averaging 5 readings so a 1-second blip never fools you.",
+    stAlertV6: "🚨 IPv6 Blackhole Capping Score — Reconnect Mobile Data in Router!",
+    stAlertTemp: (t) => `🔥 Overheating (${t}°C) — Move Out of Direct Sunlight!`,
+    stAlertCap: (r) => `🚨 Bottleneck Hard Cap Active — ${r}`,
+    stAlertSub: (sm) => `Usable score is capped at ${sm}/100 until the critical warning above is resolved.`,
     stBest: (sm) => `🏆 BEST SPOT SO FAR! (Score ${sm} / 100)`,
-    stBestSub: "Keep it here or tap slices on the compass below to fine-tune the angle.",
-    stRising: (diff, sm) => `⬆️ GETTING BETTER (+${diff} → Score ${sm}) — Keep going!`,
-    stRisingSub: (best, gap) => `Highest so far: ${best}/100 (${gap} pts away).`,
+    stBestSub: "Next: tap a slice on the 360° compass or tap '📍 Save Spot' & '⚡ 5s Speed Check' to confirm.",
+    stRising: (diff, sm) => `⬆️ GETTING BETTER (+${diff} → Score ${sm}) — Keep Going!`,
+    stRisingSub: (best, gap) => `Session best so far: ${best}/100 (${gap} pts away).`,
     stWorse: (drop) => `⬇️ WORSE THAN YOUR BEST (-${drop} pts)`,
-    stWorseSub: (name, best) => `Go back to: ${name} (Score ${best}/100), or try another window.`,
-    stMid: (sm, best) => `🔎 Score ${sm} / 100 (Best so far: ${best})`,
-    stMidSub: "Try moving closer to a window or rotating 45° clockwise and wait 6s.",
-    smoothLine: (sm, best) => `5-sample avg: <b>${sm}</b> &nbsp;|&nbsp; Session best: <b>${best}</b>`,
-    compassResult: (cnt, deg, sc, gain) => `🧭 Scanned <strong>${cnt}/8</strong> angles · Best direction: <strong>👑 ${deg}° (Score ${sc})</strong>` + (cnt >= 2 ? ` (+${gain} pts over worst angle)` : " — rotate 45° to test more."),
-    winnerLine: (s) => `🏆 <strong>Recommended Placement: ${s.name}</strong> — Score <strong>${s.score}/100</strong>` + (s.temp != null && s.temp >= 75 ? ` (⚠️ ${s.temp}°C: avoid direct sun & keep vents clear)` : " (Thermal OK — ready to fix in place!)"),
-    speedOut: (s) => `⚡ 5s Check: Download ${s.dl_mbps ?? '-'} Mbps · Ping avg ${s.ping_avg_ms ?? '-'} ms (loss ${s.ping_loss}/8)`,
+    stWorseSub: (name, best) => `Move back to: ${name} (Score ${best}/100), or test a different window.`,
+    stMid: (sm, best) => `🔎 Current Score: ${sm} / 100 (Best so far: ${best})`,
+    stMidSub: "Try placing higher near a window or rotating 45° clockwise and wait 6s.",
+    smoothLine: (sm, best) => `5-sample stable avg: <b>${sm}</b> &nbsp;|&nbsp; Session best: <b>${best}</b>`,
+    compassResult: (cnt, deg, sc, gain) => `🧭 Scanned <strong>${cnt}/8</strong> angles · Best angle: <strong>👑 ${deg}° (Score ${sc})</strong>` + (cnt >= 2 ? ` (+${gain} pts above worst angle)` : " — rotate 45° clockwise and wait 6s for the next slice."),
+    winnerLine: (s) => `🏆 <strong>Recommended Winner: ${s.name}</strong> — RF Score <strong>${s.score}/100</strong>` + (s.qoeScore != null ? ` · Real QoE <strong>${s.qoeScore}/100</strong>` : "") + (s.temp != null && s.temp >= 75 ? ` (⚠️ ${s.temp}°C: shade from direct sun)` : " (Ready to fix in place!)"),
+    speedOut: (s, rfSc) => {
+      let extra = "";
+      if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ Signal is strong but real speed is low: likely cell-tower congestion or plan cap!";
+      return `⚡ 5s Real Proof: Real QoE ${s.qoe_score ?? '-'}/100 (${s.verdict_en}) · Download ${s.dl_mbps ?? '-'} Mbps · Ping avg ${s.ping_avg_ms ?? '-'} ms (jitter ${s.ping_jitter_ms ?? '-'} ms, loss ${s.ping_loss}/8)${extra}`;
+    },
     v6Ok: "IPv6 OK", v6Bad: "🚨 IPv6 Blackhole", v6Off: "No IPv6",
     tempLbl: (t) => `Temp ${t}°C`,
-    angles: ["0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°"]
+    formulaHtml: (b) => `<strong>Physics-Based Scoring Model (v2.1 · Strong QoE Correlation):</strong><br/>
+      • <b>Effective Capacity (0–54 pts, Multiplicative)</b> = Carrier Bandwidth (5G/4G MHz) × Shannon SINR curve × MIMO Rank × (1 − BLER) → <b>${b.effective_capacity}</b><br/>
+      • <b>Uplink &amp; Coverage Margin (0–22 pts, Non-linear RSRP)</b> = Controls upload speed &amp; upload lag → <b>${b.uplink_rsrp}</b><br/>
+      • <b>Load, Isolation &amp; Stability (0–24 pts)</b> = RSRQ (${b.rsrq_load}) + Co-Ch Gap (${b.cochannel_isolation}) + Anti-PingPong (${b.stability})<br/>
+      • <b>Water-Bucket Hard Caps</b>: Fatal flaws (IPv6 blackhole ≤54, BLER≥10% ≤48, SINR≤0dB ≤42, Temp≥85°C ≤65) cap the score immediately so bad experience never looks "green".`
   },
   zh: {
     subtitle: "FWA 信号分数寻位仪",
@@ -295,60 +349,78 @@ const I18N = {
     online: "实时在线",
     copyUrl: "复制手机地址",
     lanPrefix: "📱 手机连同一 Wi-Fi 打开此地址：",
-    loginTitle: "连接你的 5G / 4G FWA 插卡路由器（CPE）",
-    loginDesc: "综合 12 项射频与硬件因素直接算出 0–100 分，只需看分数高低就能立刻判断哪个位置和朝向最好。",
+    loginTitle: "第 0 步 · 连接你的 5G / 4G FWA 插卡路由器（CPE）",
+    loginDesc: "基于香农信道容量与木桶短板模型，将 12 项底层因素浓缩为一个与真实网速/流畅度强相关的 0–100 分数——直接看分数选位置即可。",
     lblProvider: "CPE 型号适配",
-    lblIp: "路由器管理 IP",
+    lblIp: "路由器管理 IP（印在机身背面贴纸）",
     lblUser: "管理员账号",
     lblPass: "管理员密码（仅驻留内存，绝不存盘）",
     btnConnect: "开始寻位打分",
     btnDemo: "体验演示模式",
     btnDisconnect: "断开",
+    gs1t: "第 1 步 · 放窗边停稳",
+    gs1d: "把路由器放靠窗高处（避开太阳直晒），保持不动 6 秒等分数稳定。",
+    gs2t: "第 2 步 · 转 45° 点罗盘",
+    gs2d: "顺时针每转 45° 停 6 秒点对应扇区，找出分数最高带 👑 的最佳朝向。",
+    gs3t: "第 3 步 · 记点位比房间",
+    gs3d: "点「记录位置」，换 2–3 个窗位重复对比，系统自动按分数排第 1 名。",
+    gs4t: "第 4 步 · 5秒真机验速",
+    gs4d: "在冠军位置点「5秒快测」核实真实网速/延迟，再回办公桌复核 Wi-Fi。",
     saveSpot: "📍 记录此位置",
     beepOn: "🔊 听声: 开",
     beepOff: "🔇 听声: 关",
     speedBtn: "⚡ 5秒快测",
-    speedRunning: "⏳ 测速中...",
-    compassTitle: "🧭 360° 朝向打分罗盘",
-    compassHint: "在窗边顺时针每旋转 45° 停 6 秒，点击对应扇区记录分数——分数最高、最绿带 👑 的就是最佳朝向。",
-    btnClearCompass: "重置罗盘",
-    compassEmpty: "👆 先点 <strong>0°</strong>（正对窗外）记分，再顺时针每次旋转 45° 停 6 秒点下一格对比。",
+    speedRunning: "⏳ 测速中 (6秒)...",
+    compassTitle: "🧭 360° 朝向分数罗盘",
+    compassHint: "路由器内置天线有方向性：在当前窗位顺时针每转 45° 停 6 秒点对应扇区，选最绿带 👑 分数最高的朝向！",
+    btnClearCompass: "重置",
+    compassEmpty: "👆 先把机身正面朝向窗外停稳 6 秒，点击 <strong>0°</strong> 记分；再顺时针转 45° 停 6 秒点下一格。",
     compassBestCenter: "最佳朝向",
-    lbTitle: "🏆 多位置分数排行榜",
+    lbTitle: "🏆 多位置排行榜（射频分 + 实测体感分）",
+    lbSub: "对比 2–3 个窗位/房间。若射频分 80+ 但 5 秒实测下载慢，说明当前基站忙时拥堵，可换另一朝向窗户。",
     btnExport: "复制表格",
     btnClear: "清空",
-    thRank: "排名", thSpot: "位置 / 朝向", thScore: "分数", thSpeed: "5秒快测", thTemp: "温度",
-    noSpots: "挪到不同窗位停 6 秒后点「📍 记录此位置」，按分数高低自动排第 1 名。",
-    wifiBackhaulTip: "💡 选出第 1 名窗位后，记得回日常办公座位复核 Wi-Fi 信号（建议 ≥ -62 dBm），避免隔墙拖慢 5G 速度。",
-    techSummary: "🔬 查看底层专业参数（12 项射频/硬件体检灯 + 60 秒走势图）",
+    thRank: "排名", thSpot: "位置 / 朝向", thScore: "射频分", thSpeed: "5秒实测体感 / 速率", thTemp: "温度",
+    noSpots: "在窗边停稳 6 秒后点「📍 记录此位置」，系统按分数自动为您排第 1 名。",
+    wifiBackhaulTip: "💡 最后一步别漏：固定在冠军窗位后，回到你平时坐着办公/玩游戏的位置看一眼 5GHz Wi-Fi 信号（建议 ≥ -62 dBm），避免隔墙拖慢 5G。",
+    techSummary: "🔬 每个指标代表什么？0–100 分是怎么算出来的？（12 项全白话解释）",
     techToggle: "展开 ▾",
-    nbTitle: "同频邻区干扰明细：",
-    nbNone: "暂无强干扰邻区（非常干净）",
+    nbTitle: "同频邻区基站干扰明细（差值越小，干扰越重）：",
+    nbNone: "暂无强干扰邻区（空口非常干净）",
     chartTitle: "近 60 秒分数与 SINR 走势",
-    promptSpot: "给当前位置起个名字（如：客厅东窗 / 阳台高架）：",
+    promptSpot: "给当前位置起个名字（例如：客厅东窗 / 阳台高架）：",
     spotDefault: "窗位",
     copiedTable: "已复制 Markdown 对比表！",
     copiedUrl: "已复制手机局域网地址：",
-    stStabilizing: (n) => `⏳ 正在稳定采样（${n}/3）... 请保持不动 4 秒`,
-    stStabilizingSub: "自动取连续 5 次平滑均值，防止瞬时抖动误判。",
-    stAlertV6: "🚨 发现 IPv6 黑洞 — 请在路由器断开重连一次移动网络",
-    stAlertTemp: (t) => `🔥 机身过热（${t}°C）— 请避开窗台阳光直晒`,
-    stAlertSub: (sm) => `当前分数 ${sm}/100，但建议先处理上述告警再定型。`,
+    stStabilizing: (n) => `⏳ 第 1 步 · 请保持机身不动（${n}/3）... 正在平滑稳定分数`,
+    stStabilizingSub: "自动取连续 5 次采样均值，避免 1 秒瞬时波动误导判断。",
+    stAlertV6: "🚨 IPv6 黑洞触发封顶 — 请先在路由器后台断开重连一次移动网络！",
+    stAlertTemp: (t) => `🔥 机身严重过热（${t}°C）— 请立即避开阳光直晒！`,
+    stAlertCap: (r) => `🚨 短板硬封顶触发 — ${r}`,
+    stAlertSub: (sm) => `由于存在严重体验短板，当前可用分数已被硬封顶至 ${sm}/100，请先解决上方红色告警。`,
     stBest: (sm) => `🏆 当前就是目前最佳！（${sm} / 100 分）`,
-    stBestSub: "可直接固定在这里，或用下方罗盘微调 ±45° 找更高分。",
-    stRising: (diff, sm) => `⬆️ 正在变好（+${diff} 分 → ${sm} 分）— 继续朝这个方向微调！`,
-    stRisingSub: (best, gap) => `当前最高记录：${best} 分（还差 ${gap} 分）。`,
-    stWorse: (drop) => `⬇️ 不如之前的位置（低了 -${drop} 分）`,
-    stWorseSub: (name, best) => `建议退回：${name}（${best} 分），或换另一扇朝向不同的窗户。`,
+    stBestSub: "下一步：点下方 360° 罗盘微调朝向，或点「📍 记录此位置」+「⚡ 5秒快测」最终确认。",
+    stRising: (diff, sm) => `⬆️ 正在明显变好（+${diff} 分 → ${sm} 分）— 继续朝这个方向微调！`,
+    stRisingSub: (best, gap) => `本次最高记录：${best} 分（还差 ${gap} 分）。`,
+    stWorse: (drop) => `⬇️ 不如之前试过的位置（低了 -${drop} 分）`,
+    stWorseSub: (name, best) => `建议退回：${name}（${best} 分），或换另一扇朝向不同的窗户试试。`,
     stMid: (sm, best) => `🔎 当前 ${sm} / 100 分（目前最高 ${best} 分）`,
-    stMidSub: "试着更靠窗或顺时针旋转 45° 停 6 秒对比分数。",
+    stMidSub: "试着放到更高更靠窗的位置，或顺时针旋转 45° 停 6 秒再对比分数。",
     smoothLine: (sm, best) => `5 次稳定均分：<b>${sm}</b> &nbsp;|&nbsp; 本次最高：<b>${best}</b>`,
-    compassResult: (cnt, deg, sc, gain) => `🧭 已测 <strong>${cnt}/8</strong> 个朝向 · 最佳朝向：<strong>👑 ${deg}°（${sc} 分）</strong>` + (cnt >= 2 ? `（比最差朝向高 +${gain} 分）` : "，继续转 45° 对比。"),
-    winnerLine: (s) => `🏆 <strong>最终推荐摆放：${s.name}</strong> — <strong>${s.score} / 100 分</strong>` + (s.temp != null && s.temp >= 75 ? `（⚠️ 温度 ${s.temp}°C，注意避晒垫高通风）` : "（温度正常，可直接固定！）"),
-    speedOut: (s) => `⚡ 5 秒快测：下载 ${s.dl_mbps ?? '-'} Mbps · 延迟均值 ${s.ping_avg_ms ?? '-'} ms（丢包 ${s.ping_loss}/8）`,
+    compassResult: (cnt, deg, sc, gain) => `🧭 已测 <strong>${cnt}/8</strong> 个朝向 · 最佳朝向：<strong>👑 ${deg}°（${sc} 分）</strong>` + (cnt >= 2 ? `（比最差朝向高 +${gain} 分）` : "，继续顺时针转 45° 停 6 秒测下一格。"),
+    winnerLine: (s) => `🏆 <strong>最终推荐摆放：${s.name}</strong> — 射频分 <strong>${s.score}/100</strong>` + (s.qoeScore != null ? ` · 实测体感 <strong>${s.qoeScore}/100</strong>` : "") + (s.temp != null && s.temp >= 75 ? `（⚠️ ${s.temp}°C 偏热，注意避晒垫高进风）` : "（散热正常，可以直接固定！）"),
+    speedOut: (s, rfSc) => {
+      let extra = "";
+      if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ 信号很好但实测偏慢：很可能是当前基站晚高峰拥堵或套餐限速！";
+      return `⚡ 5 秒真机验速：真实体感 ${s.qoe_score ?? '-'}/100（${s.verdict_zh}）· 下载 ${s.dl_mbps ?? '-'} Mbps · 延迟均值 ${s.ping_avg_ms ?? '-'} ms（抖动 ${s.ping_jitter_ms ?? '-'} ms，丢包 ${s.ping_loss}/8）${extra}`;
+    },
     v6Ok: "IPv6 正常", v6Bad: "🚨 IPv6 黑洞", v6Off: "无 IPv6",
     tempLbl: (t) => `温度 ${t}°C`,
-    angles: ["0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°"]
+    formulaHtml: (b) => `<strong>v2.1 科学打分公式（香农物理容量 + 木桶短板硬封顶）：</strong><br/>
+      • <b>有效空口容量（0–54 分，乘性联动）</b> = 制式带宽 (5G/4G MHz) × 香农 SINR 效率曲线 × MIMO 流数 × (1 − 误块率) → 当前 <b>${b.effective_capacity}</b> 分<br/>
+      • <b>上行与覆盖余量（0–22 分，非线性 RSRP）</b> = 决定上传速度与上传防卡顿（Bufferbloat）能力 → 当前 <b>${b.uplink_rsrp}</b> 分<br/>
+      • <b>拥堵、隔离与稳定（0–24 分）</b> = RSRQ 负载 (${b.rsrq_load}) + 同频邻区隔离 (${b.cochannel_isolation}) + 防乒乓切换 (${b.stability})<br/>
+      • <b>木桶短板硬封顶</b>：一旦出现致命短板（IPv6 黑洞≤54、BLER≥10%≤48、SINR≤0dB≤42、高温≥85°C≤65），直接强制压低总分，杜绝“分数高但实际很卡”的假象。`
   }
 };
 
@@ -377,9 +449,7 @@ function t(key, ...args) {
 function applyStaticI18n() {
   document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
   document.getElementById("langBtn").textContent = state.lang === "en" ? "中文" : "EN";
-  document.querySelectorAll("[data-i18n]").forEach(el => {
-    el.textContent = t(el.dataset.i18n);
-  });
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.getElementById("markBtn").textContent = t("saveSpot");
   document.getElementById("beepBtn").textContent = state.beep ? t("beepOn") : t("beepOff");
   document.getElementById("spotTestBtn").textContent = t("speedBtn");
@@ -417,7 +487,7 @@ function copyLanUrl() {
 
 function colorForScore(s) {
   if (s == null) return "#1e293b";
-  return s >= 80 ? "#22c55e" : (s >= 65 ? "#38bdf8" : (s >= 50 ? "#f59e0b" : "#ef4444"));
+  return s >= 80 ? "#22c55e" : (s >= 68 ? "#38bdf8" : (s >= 52 ? "#f59e0b" : "#ef4444"));
 }
 
 function playBeep(score) {
@@ -507,16 +577,34 @@ function getSmoothScore() {
   return Math.round(r5.reduce((a, x) => a + x.score, 0) / r5.length);
 }
 
+function updateGuideSteps() {
+  const s1 = state.history.length >= 3;
+  const s2 = Object.keys(state.compassScores).length >= 2;
+  const s3 = state.spots.length >= 1;
+  const s4 = state.spots.some(x => x.qoeScore != null) || state.lastSpotSpeed != null;
+  const flags = [s1, s2, s3, s4];
+  let activeSet = false;
+  flags.forEach((done, idx) => {
+    const el = document.getElementById("gs" + (idx + 1));
+    if (!el) return;
+    el.classList.remove("done", "active");
+    if (done) el.classList.add("done");
+    else if (!activeSet) { el.classList.add("active"); activeSet = true; }
+  });
+}
+
 function recordCompassAngle(deg) {
   state.selectedDeg = deg;
   const sm = getSmoothScore();
   if (sm != null) state.compassScores[deg] = sm;
   renderCompass();
+  updateGuideSteps();
 }
 
 function resetCompass() {
   state.compassScores = {};
   renderCompass();
+  updateGuideSteps();
 }
 
 function renderCompass() {
@@ -555,9 +643,8 @@ function renderCompass() {
 
   const cv = document.getElementById("compassVerdict");
   const count = Object.keys(state.compassScores).length;
-  if (count === 0) {
-    cv.innerHTML = t("compassEmpty");
-  } else {
+  if (count === 0) cv.innerHTML = t("compassEmpty");
+  else {
     const worstVal = Math.min(...Object.values(state.compassScores));
     cv.innerHTML = t("compassResult", count, bestDeg, bestVal, bestVal - worstVal);
   }
@@ -570,6 +657,8 @@ function renderMetrics(d, isRedraw) {
     if (state.history.length > 30) state.history.shift();
     playBeep(d.score);
   }
+  updateGuideSteps();
+
   const smooth = getSmoothScore() ?? d.score;
   const prev3 = state.history.length >= 6 ? Math.round(state.history.slice(-6, -3).reduce((a,x)=>a+x.score,0)/3) : null;
   const topSpot = state.spots.length ? state.spots[0] : null;
@@ -580,7 +669,6 @@ function renderMetrics(d, isRedraw) {
   const globalBest = Math.max(state.bestScore, topSpot ? topSpot.score : -1);
   const globalBestName = (topSpot && topSpot.score >= state.bestScore) ? topSpot.name : state.bestLabel;
 
-  // Top pills
   const stPill = document.getElementById("statusPill");
   stPill.textContent = `${t("online")} · ${d.timestamp}`;
   stPill.className = "pill ok";
@@ -597,7 +685,7 @@ function renderMetrics(d, isRedraw) {
   else if (d.wan_ipv6 && !d.wan_ipv6.startsWith("fe80")) { v6Pill.textContent = t("v6Ok"); v6Pill.className = "pill ok"; }
   else { v6Pill.textContent = t("v6Off"); v6Pill.className = "pill"; }
 
-  // Verdict banner (pure score-first!)
+  // Verdict banner
   const vb = document.getElementById("verdictBanner");
   const vt = document.getElementById("verdictTitle");
   const vs = document.getElementById("verdictSub");
@@ -605,9 +693,10 @@ function renderMetrics(d, isRedraw) {
     vb.className = "verdict";
     vt.textContent = t("stStabilizing", state.history.length);
     vs.textContent = t("stStabilizingSub");
-  } else if (d.ipv6_blackhole || (d.temperature_c != null && d.temperature_c >= 83)) {
+  } else if (d.ipv6_blackhole || (d.temperature_c != null && d.temperature_c >= 85) || d.capped) {
     vb.className = "verdict bad";
-    vt.textContent = d.ipv6_blackhole ? t("stAlertV6") : t("stAlertTemp", d.temperature_c);
+    const capReasons = state.lang === "zh" ? (d.cap_reasons_zh || []) : (d.cap_reasons_en || []);
+    vt.textContent = d.ipv6_blackhole ? t("stAlertV6") : ((d.temperature_c != null && d.temperature_c >= 85) ? t("stAlertTemp", d.temperature_c) : t("stAlertCap", capReasons[0] || ""));
     vs.textContent = t("stAlertSub", smooth);
   } else if (smooth >= globalBest - 2 && smooth >= 74) {
     vb.className = "verdict best";
@@ -627,45 +716,106 @@ function renderMetrics(d, isRedraw) {
     vs.textContent = t("stMidSub");
   }
 
-  const warns = state.lang === "zh" ? (d.warnings_zh || d.warnings) : (d.warnings_en || d.warnings);
-  document.getElementById("warningsBox").innerHTML = (warns || []).map(w => `<div class="alert red">⚠️ ${w}</div>`).join("");
+  const isZh = state.lang === "zh";
+  const warns = (isZh ? (d.warnings_zh || []) : (d.warnings_en || [])).concat(isZh ? (d.cap_reasons_zh || []) : (d.cap_reasons_en || []));
+  document.getElementById("warningsBox").innerHTML = warns.map(w => `<div class="alert red">⚠️ ${w}</div>`).join("");
 
-  // Gauge
   const arc = document.getElementById("gaugeArc"), C = 465;
   arc.setAttribute("stroke-dashoffset", (C * (1 - Math.max(0, Math.min(100, d.score)) / 100)).toFixed(1));
   arc.setAttribute("stroke", colorForScore(d.score));
   const sn = document.getElementById("scoreNum");
   sn.textContent = d.score;
   sn.style.color = colorForScore(d.score);
-  document.getElementById("gradeText").textContent = state.lang === "zh" ? (d.grade_zh || d.grade) : (d.grade_en || d.grade);
+  document.getElementById("gradeText").textContent = isZh ? (d.grade_zh || d.grade) : (d.grade_en || d.grade);
+  document.getElementById("qoeFeelLine").textContent = (isZh ? "✨ 真实体感预期：" : "✨ Expected Experience: ") + (isZh ? d.qoe_zh : d.qoe_en);
   document.getElementById("smoothSub").innerHTML = t("smoothLine", smooth, globalBest > 0 ? globalBest : d.score);
 
-  const adv = state.lang === "zh" ? (d.advice_zh || d.advice) : (d.advice_en || d.advice);
-  document.getElementById("adviceLine").textContent = (adv && adv.length) ? adv[0] : "";
+  const adv = isZh ? (d.advice_zh || d.advice) : (d.advice_en || d.advice);
+  document.getElementById("adviceLine").textContent = (isZh ? "👉 下一步建议：" : "👉 Next action: ") + ((adv && adv.length) ? adv[0] : "");
 
-  // Technical Details Drawer
+  // Technical Details + Plain-Language Glossary
+  if (d.breakdown) document.getElementById("formulaBox").innerHTML = t("formulaHtml", d.breakdown);
   document.getElementById("modeLine").textContent =
     `${d.operator || ''} · ${d.mode || '-'} · Band ${d.band || '-'} (${d.bandwidth_mhz ? d.bandwidth_mhz + ' MHz' : '-'}) · PCI ${d.pci || '-'} · ARFCN ${d.freq || '-'}`;
 
   const is5G = String(d.mode || "").toUpperCase().includes("5G");
-  const isZh = state.lang === "zh";
   const lamps = [
-    { name: isZh ? "1. 制式与带宽" : "1. Carrier", cls: (is5G && (d.bandwidth_mhz||0) >= 80) ? "ok" : (is5G ? "warn" : "bad"), val: `${d.mode||'-'} ${d.band||''} ${d.bandwidth_mhz||'-'}MHz` },
-    { name: isZh ? "2. 信号 RSRP" : "2. RSRP", cls: d.rsrp >= -80 ? "ok" : (d.rsrp >= -90 ? "warn" : "bad"), val: `${d.rsrp ?? '-'} dBm` },
-    { name: isZh ? "3. 信噪比 SINR" : "3. SINR", cls: d.sinr >= 15 ? "ok" : (d.sinr >= 10 ? "warn" : "bad"), val: `${d.sinr ?? '-'} dB (±${d.sinr_std})` },
-    { name: isZh ? "4. 负载 RSRQ" : "4. RSRQ", cls: d.rsrq == null ? "ok" : (d.rsrq >= -11 ? "ok" : (d.rsrq >= -14 ? "warn" : "bad")), val: d.rsrq != null ? `${d.rsrq} dB` : "-" },
-    { name: "5. MIMO Rank", cls: d.rank >= 2 ? "ok" : "warn", val: `Rank ${d.rank ?? '-'}` },
-    { name: isZh ? "6. 误块率 BLER" : "6. BLER / CQI", cls: (d.bler ?? 0) <= 1 ? "ok" : ((d.bler ?? 0) <= 4 ? "warn" : "bad"), val: `${d.bler ?? '-'}% · CQI ${d.cqi ?? '-'}` },
-    { name: isZh ? "7. 同频隔离差" : "7. Co-Ch Gap", cls: (d.dominance_gap == null || d.dominance_gap >= 10) ? "ok" : (d.dominance_gap >= 7 ? "warn" : "bad"), val: d.dominance_gap != null ? `${d.dominance_gap} dB` : "Clean" },
-    { name: isZh ? "8. 乒乓切换" : "8. Handover", cls: d.pci_flips_30s === 0 ? "ok" : (d.pci_flips_30s === 1 ? "warn" : "bad"), val: `${d.pci_flips_30s} flips/30s` },
-    { name: isZh ? "9. 机身温度" : "9. Thermal", cls: d.temperature_c == null ? "ok" : (d.temperature_c < 75 ? "ok" : (d.temperature_c < 82 ? "warn" : "bad")), val: d.temperature_c != null ? `${d.temperature_c}°C` : "-" },
-    { name: isZh ? "10. CPU / 终端" : "10. CPU / Clients", cls: (d.cpu_pct ?? 0) < 80 ? "ok" : "warn", val: `${d.cpu_pct ?? '-'}% · ${d.connected_clients ?? '-'} dev` },
-    { name: isZh ? "11. 双栈 IPv6" : "11. IPv6 / NAT", cls: d.ipv6_blackhole ? "bad" : "ok", val: d.ipv6_blackhole ? "Blackhole!" : (d.is_cgnat ? "IPv6 OK · CGNAT" : "Dual-Stack OK") },
-    { name: isZh ? "12. 本机到 CPE" : "12. CPE Hop", cls: (d.cpe_hop_ms ?? 0) <= 25 ? "ok" : "warn", val: `${d.cpe_hop_ms ?? '-'} ms` }
+    {
+      name: isZh ? "1. 网络制式与带宽（决定网速天花板）" : "1. Carrier & Bandwidth (Speed Ceiling)",
+      cls: (is5G && (d.bandwidth_mhz||0) >= 80) ? "ok" : (is5G ? "warn" : "bad"),
+      val: `${d.mode||'-'} ${d.band||''} ${d.bandwidth_mhz||'-'} MHz`,
+      desc: isZh ? "就像马路车道数：5G 100MHz 相当于 8 车道高速，4G 10MHz 只有 1 车道，带宽越大上限越高。" : "Like highway lanes: 5G 100 MHz is an 8-lane highway vs 1-lane 4G 10 MHz."
+    },
+    {
+      name: isZh ? "2. RSRP 信号强度（决定穿透与上传余量）" : "2. RSRP Signal Power (Coverage & Upload)",
+      cls: d.rsrp >= -80 ? "ok" : (d.rsrp >= -90 ? "warn" : "bad"),
+      val: `${d.rsrp ?? '-'} dBm (${isZh ? '目标 > -80' : 'aim > -80'})`,
+      desc: isZh ? "基站传到路由器的音量大小（越接近 0 越强）；太弱（<-90）会导致上传慢、延迟暴涨。" : "How loud the cell tower reaches your router (closer to 0 is stronger); weak RSRP starves upload."
+    },
+    {
+      name: isZh ? "3. SINR 信噪比（最关键：决定快不快、稳不稳）" : "3. SINR Signal Clarity (#1 Speed Driver)",
+      cls: d.sinr >= 15 ? "ok" : (d.sinr >= 10 ? "warn" : "bad"),
+      val: `${d.sinr ?? '-'} dB (${isZh ? '波动' : 'jitter'} ±${d.sinr_std})`,
+      desc: isZh ? "就像安静房间 vs 菜市场聊天：数值越高干扰越少，≥15 dB 网速和稳定性极佳。" : "Quiet room vs noisy market: higher means cleaner radio link; ≥15 dB unlocks top speed & low lag."
+    },
+    {
+      name: isZh ? "4. RSRQ 小区质量（反映基站是否拥堵）" : "4. RSRQ Cell Quality (Tower Congestion)",
+      cls: d.rsrq == null ? "ok" : (d.rsrq >= -11 ? "ok" : (d.rsrq >= -14 ? "warn" : "bad")),
+      val: d.rsrq != null ? `${d.rsrq} dB` : (isZh ? "固件未报" : "Not reported"),
+      desc: isZh ? "信号强但 RSRQ 低（≤-14 dB）说明这面基站在线人太多很拥挤，可换面朝向找空扇区。" : "Low RSRQ (≤-14 dB) even with strong RSRP means the tower is crowded; face another window."
+    },
+    {
+      name: isZh ? "5. MIMO 空间流（单通道 vs 双通道翻倍）" : "5. MIMO Spatial Streams (Parallel Lanes)",
+      cls: d.rank >= 2 ? "ok" : "warn",
+      val: `Rank ${d.rank ?? '-'}`,
+      desc: isZh ? "Rank 2/4 代表多天线同时并行收发，速率比单流 Rank 1 明显更高；旋转机身常能激活 Rank 2。" : "Rank 2/4 transmits parallel data streams simultaneously (~2× faster than Rank 1). Rotating 45° often unlocks it."
+    },
+    {
+      name: isZh ? "6. BLER 误块率与调制（是否频繁重传卡顿）" : "6. BLER Error Rate & CQI (Retransmissions)",
+      cls: (d.bler ?? 0) <= 1 ? "ok" : ((d.bler ?? 0) <= 4 ? "warn" : "bad"),
+      val: `BLER ${d.bler ?? '-'}% · CQI ${d.cqi ?? '-'}`,
+      desc: isZh ? "数据包出错要重发的比例：理想 0–1%；超过 5–10% 会明显造成游戏瞬卡和视频花屏。" : "% of radio blocks needing resend: aim for 0–1%; ≥5–10% causes visible lag spikes & freezes."
+    },
+    {
+      name: isZh ? "7. 同频邻区隔离（防多个基站互相打架）" : "7. Co-Channel Dominance (Anti-Interference)",
+      cls: (d.dominance_gap == null || d.dominance_gap >= 10) ? "ok" : (d.dominance_gap >= 7 ? "warn" : "bad"),
+      val: d.dominance_gap != null ? `${d.dominance_gap} dB (${isZh ? '目标 ≥ 10' : 'aim ≥ 10'})` : (isZh ? "无同频干扰" : "Clean"),
+      desc: isZh ? "主基站比同频竞争基站强多少 dB：差值太小说明两个塔在同频喊话打架，靠窗借墙遮挡可拉大优势。" : "How much louder your serving tower is than rival towers on the same frequency. ≥10 dB prevents interference."
+    },
+    {
+      name: isZh ? "8. 乒乓切换稳定性（是否频繁掉线切塔）" : "8. Handover Stability (Anti-Ping-Pong)",
+      cls: d.pci_flips_30s === 0 ? "ok" : (d.pci_flips_30s === 1 ? "warn" : "bad"),
+      val: `${d.pci_flips_30s} flips / 30s`,
+      desc: isZh ? "30 秒内基站来回切换的次数：理想为 0；频繁跳变会导致通话和游戏瞬间卡死。" : "How often the router jumps between towers in 30s: aim for 0; frequent jumps drop calls & games."
+    },
+    {
+      name: isZh ? "9. 机身散热温度（防窗台暴晒热降频）" : "9. Modem Temperature (Thermal Throttling)",
+      cls: d.temperature_c == null ? "ok" : (d.temperature_c < 75 ? "ok" : (d.temperature_c < 82 ? "warn" : "bad")),
+      val: d.temperature_c != null ? `${d.temperature_c}°C` : "-",
+      desc: isZh ? "窗台晒太阳极易飙到 80°C+，触发 5G 芯片降频掉单流甚至掉回 4G；请避晒并垫高底部通风。" : "Direct window sunlight pushes modems over 80°C, causing thermal throttling (dropping Rank or 5G). Keep shaded & ventilated."
+    },
+    {
+      name: isZh ? "10. CPU 与并发终端（排除内网抢占）" : "10. Router CPU & Active Devices",
+      cls: (d.cpu_pct ?? 0) < 80 ? "ok" : "warn",
+      val: `CPU ${d.cpu_pct ?? '-'}% · ${d.connected_clients ?? '-'} devices`,
+      desc: isZh ? "若其他手机/设备正在后台大流量下载或上传，会导致测速偏低，寻位时尽量暂停其他设备下载。" : "High router CPU or other devices uploading in the background can skew tests — pause heavy downloads while aiming."
+    },
+    {
+      name: isZh ? "11. 双栈 IPv6 健康（防冷重启黑洞卡顿）" : "11. IPv6 Dual-Stack Health (Blackhole Watch)",
+      cls: d.ipv6_blackhole ? "bad" : "ok",
+      val: d.ipv6_blackhole ? "🚨 Blackhole!" : (d.is_cgnat ? "IPv6 OK · CGNAT" : "Dual-Stack OK"),
+      desc: isZh ? "部分 CPE 断电挪位重启后会丢失外网 IPv6 却继续在内网广播，导致每次打开网页先白等 1–4 秒超时。" : "Some CPEs lose WAN IPv6 after power-cycling while still advertising it on LAN, causing 1–4s stalls on every new page."
+    },
+    {
+      name: isZh ? "12. 本机到 CPE 延迟（检查室内 Wi-Fi 回程）" : "12. Local Hop to CPE (Indoor Wi-Fi Check)",
+      cls: (d.cpe_hop_ms ?? 0) <= 25 ? "ok" : "warn",
+      val: `${d.cpe_hop_ms ?? '-'} ms`,
+      desc: isZh ? "手机/电脑到路由器本身这一段 Wi-Fi 耗时：放到窗边后记得回书桌复核，确保室内 Wi-Fi 不拖后腿。" : "Local Wi-Fi round-trip between your device and the router. Verify signal back at your desk so walls don't choke 5G."
+    }
   ];
   document.getElementById("lampsGrid").innerHTML = lamps.map(l => {
     const ic = l.cls === "ok" ? "✅" : (l.cls === "warn" ? "⚠️" : "🚨");
-    return `<div class="lamp ${l.cls}"><b>${ic} ${l.name}</b><span>${l.val}</span></div>`;
+    return `<div class="lamp ${l.cls}"><b>${ic} ${l.name}</b><div class="val">${l.val}</div><div class="desc">${l.desc}</div></div>`;
   }).join("");
 
   const nbBox = document.getElementById("neighborsBox");
@@ -704,11 +854,21 @@ async function runSpotTest() {
     const r = await fetch("/api/spot-test", { method: "POST", headers: {"Content-Type":"application/json"}, body: "{}" }).then(x => x.json());
     if (r.ok && r.data) {
       state.lastSpotSpeed = r.data;
-      out.textContent = t("speedOut", r.data);
+      const rfSc = getSmoothScore() ?? 0;
+      out.textContent = t("speedOut", r.data, rfSc);
+      out.className = (rfSc >= 78 && r.data.dl_mbps != null && r.data.dl_mbps < 30) ? "alert amber" : "alert green";
       out.classList.remove("hidden");
+      const matchSpot = state.spots.find(s => s.qoeScore == null && Math.abs(s.score - rfSc) <= 5);
+      if (matchSpot) {
+        matchSpot.qoeScore = r.data.qoe_score;
+        matchSpot.speed = `QoE ${r.data.qoe_score ?? '-'} (${r.data.dl_mbps ?? '-'}M / ${r.data.ping_avg_ms ?? '-'}ms)`;
+        renderSpots();
+      }
+      updateGuideSteps();
     }
   } catch (e) {
     out.textContent = e.message;
+    out.className = "alert red";
     out.classList.remove("hidden");
   } finally {
     btn.disabled = false; btn.textContent = t("speedBtn");
@@ -727,12 +887,14 @@ function bookmarkSpot() {
   state.spots.push({
     name: `${label} · ${bestDeg}°`,
     score: sm,
+    qoeScore: state.lastSpotSpeed ? state.lastSpotSpeed.qoe_score : null,
     temp: last.temperature_c,
-    speed: state.lastSpotSpeed ? `${state.lastSpotSpeed.dl_mbps ?? '-'}M / ${state.lastSpotSpeed.ping_avg_ms ?? '-'}ms` : "-"
+    speed: state.lastSpotSpeed ? `QoE ${state.lastSpotSpeed.qoe_score ?? '-'} (${state.lastSpotSpeed.dl_mbps ?? '-'}M / ${state.lastSpotSpeed.ping_avg_ms ?? '-'}ms)` : "-"
   });
   state.lastSpotSpeed = null;
   state.spots.sort((a, b) => b.score - a.score);
   renderSpots();
+  updateGuideSteps();
 }
 
 function renderSpots() {
@@ -756,11 +918,11 @@ function renderSpots() {
   `).join("");
 }
 
-function clearSpots() { state.spots = []; renderSpots(); }
+function clearSpots() { state.spots = []; renderSpots(); updateGuideSteps(); }
 
 function exportSpots() {
   if (!state.spots.length) return;
-  const lines = ["| Rank | Spot / Angle | Score | 5s Check | Temp |", "|---|---|---:|---|---:|"]
+  const lines = ["| Rank | Spot / Angle | RF Score | 5s Real QoE / Speed | Temp |", "|---|---|---:|---|---:|"]
     .concat(state.spots.map((s, i) => `| #${i+1} | ${s.name} | ${s.score}/100 | ${s.speed} | ${s.temp != null ? s.temp + '°C' : '-'} |`));
   navigator.clipboard?.writeText(lines.join("\n"));
   alert(t("copiedTable"));

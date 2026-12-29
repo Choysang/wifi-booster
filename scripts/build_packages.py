@@ -30,7 +30,7 @@ def generate_mobile_guide_html() -> Path:
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>wifi-booster v2.0 · Mobile FWA Score Finder Setup (EN / 中文)</title>
+<title>wifi-booster v2.1 · Mobile FWA Score Finder Setup (EN / 中文)</title>
 <style>
   body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:16px; line-height:1.55; }}
   .wrap {{ max-width:680px; margin:0 auto; }}
@@ -59,7 +59,7 @@ def generate_mobile_guide_html() -> Path:
   <!-- English (Default) -->
   <div id="sec-en">
     <div class="card">
-      <div class="muted">Zero-PC, Zero-App, Zero-CORS: Runs right inside your router admin page (<code>http://192.168.8.1</code>) on iOS Safari &amp; Android Chrome. Combines all 12 cellular &amp; thermal factors into one simple <strong>0–100 Score</strong> + 360° compass.</div>
+      <div class="muted">Zero-PC, Zero-App, Zero-CORS: Runs right inside your router admin page (<code>http://192.168.8.1</code>) on iOS Safari &amp; Android Chrome. Combines all 12 cellular &amp; thermal factors via our <strong>v2.1 Shannon + Bottleneck-Capped 0–100 Score</strong>, 3-step guide, plain-language metric glossary &amp; 360° compass.</div>
     </div>
     <div class="card">
       <h2>Option 1: iOS / Android Browser Bookmarklet (Recommended · 30s Setup)</h2>
@@ -89,7 +89,7 @@ def generate_mobile_guide_html() -> Path:
   <!-- Chinese -->
   <div id="sec-zh" class="hidden">
     <div class="card">
-      <div class="muted">零电脑、免装 App、无跨域限制：直接注入路由器后台 <code>http://192.168.8.1</code> 同源运行，支持 iPhone Safari 与 Android Chrome，把 12 项射频与散热指标浓缩为一个 <strong>0–100 直观分数</strong> + 360° 朝向罗盘！</div>
+      <div class="muted">零电脑、免装 App、无跨域限制：直接注入路由器后台 <code>http://192.168.8.1</code> 同源运行，支持 iPhone Safari 与 Android Chrome，采用 <strong>v2.1 香农物理容量 + 木桶短板硬封顶 0–100 分模型</strong>，内置 3 步操作引导、白话指标解释与 360° 朝向罗盘！</div>
     </div>
     <div class="card">
       <h2>方式一：iOS / Android 浏览器书签版（推荐 · 30 秒搞定）</h2>
@@ -156,19 +156,20 @@ def write_zip(zip_path: Path, file_map: list[tuple[Path, str]], text_files: list
 def build_all() -> tuple[Path, Path]:
     guide_path = generate_mobile_guide_html()
 
-    pc_readme = """wifi-booster v2.0 — PC Package (English Default / 支持一键切换中文)
+    pc_readme = """wifi-booster v2.1 — PC Package (English Default / 支持一键切换中文)
 ================================================================================
 
 [1. Visual Web FWA Signal Score Finder — Works on BOTH PC & Phone on Same Wi-Fi]
 - Windows: Double-click  launchers\\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat
 - macOS / Linux: Run     python3 scripts/fwa_web_finder.py
-- Opens a clean Score-First dashboard (default English, 1-click EN/中文 switch):
-  * Giant 0-100 Score & instant BEST / WORSE verdict banner
-  * 360° interactive 8-direction Score Compass
-  * Saved Spots Leaderboard + 5s Ping/Download check + Audio Beep
-  * Collapsible 12-Factor Technical Details (5G bandwidth, RSRP, SINR, RSRQ,
-    MIMO Rank, BLER, co-channel dominance gap, ping-pong handover, modem temp,
-    CPU load, IPv6 blackhole watchdog, local CPE hop RTT)
+- Opens a Score-First guided dashboard (default English, 1-click EN/中文 switch):
+  * Interactive 4-Step Action Guide Bar (always tells you what to do next)
+  * Physics-grounded v2.1 0-100 Score (Shannon non-linear SINR + multiplicative
+    airtime capacity + non-linear RSRP + water-bucket hard caps for fatal issues)
+  * Plain-language "Expected Experience" line + instant BEST / WORSE verdict
+  * 360° interactive 8-direction Score Compass + Web Audio Aiming Beep
+  * Saved Spots Leaderboard + 5s Real QoE Speed/Ping Calibration (flags tower congestion)
+  * Expandable 12-Factor Plain-Language Metric Guide & Formula Breakdown
 - Phone Access: Open the http://192.168.x.x:8765 URL shown in the terminal on
   your phone browser (same Wi-Fi). If Windows Firewall blocks it, right-click
   and run launchers\\7_允许手机局域网访问8765端口_右键管理员运行.bat as Admin.
@@ -178,12 +179,12 @@ def build_all() -> tuple[Path, Path]:
 - launchers\\3_优化电脑网络_右键管理员运行.bat (Driver enum check + 60s disconnect auto-rollback watchdog + disable P2P upload)
 - launchers\\4_还原电脑网络默认设置_右键管理员运行.bat (1-click rollback)
 - launchers\\2_改后复测并生成对比表_双击运行.bat (Generates before/after Markdown table)
-- launchers\\5_实时5G寻位测信号_双击运行.bat (Zero-Python PowerShell terminal finder)
+- launchers\\5_实时5G寻位测信号_双击运行.bat (Zero-Python PowerShell terminal finder, v2.1 scoring)
 
 GitHub: https://github.com/Choysang/wifi-booster
 """
 
-    mobile_readme = """wifi-booster v2.0 — Mobile Package (iOS & Android · Default EN / 中文切换)
+    mobile_readme = """wifi-booster v2.1 — Mobile Package (iOS & Android · Default EN / 中文切换)
 ================================================================================
 
 [Option 1: Zero-PC Browser Bookmarklet (iPhone Safari & Android Chrome)]
@@ -191,11 +192,12 @@ GitHub: https://github.com/Choysang/wifi-booster
 2. Tap "Copy Bookmarklet Code".
 3. Bookmark any page as "FWA Score", edit it, and replace its URL with the copied code.
 4. Connect to your 5G/4G CPE Wi-Fi and log in to http://192.168.8.1 as usual.
-5. Tap the "FWA Score" bookmark — instant full-screen 0-100 Score Finder,
-   360° Orientation Compass, Audio Beep, Thermal/IPv6 Blackhole alerts & Spot Ranking!
+5. Tap the "FWA Score" bookmark — instant full-screen v2.1 0-100 Score Finder,
+   3-step guide, plain-language metric explanations, 360° Orientation Compass,
+   Audio Beep, Thermal/IPv6 Blackhole hard-cap alerts & Spot Ranking!
    (Same-origin = Zero CORS, Zero PC needed, Zero password saved!)
 
-[Option 2: Android Termux Full Web Server (Includes 60s Chart & 5s Speed Check)]
+[Option 2: Android Termux Full Web Server (Includes 60s Chart & 5s Real QoE Check)]
 1. Install Termux on Android and unzip this folder.
 2. Run:  bash Android_Termux_Start.sh
 3. Open  http://127.0.0.1:8765  in your phone browser.
@@ -206,7 +208,11 @@ Run the PC package's web launcher and open http://<PC_LAN_IP>:8765 on your phone
 GitHub: https://github.com/Choysang/wifi-booster
 """
 
-    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.0.zip"
+    # Remove older versioned ZIPs so releases/ stays clean
+    for old_zip in RELEASES_DIR.glob("wifi-booster-*-v2.0.zip"):
+        old_zip.unlink()
+
+    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.1.zip"
     pc_files = [
         (ROOT / "scripts" / "fwa_web_finder.py", "wifi-booster-PC/scripts/fwa_web_finder.py"),
         (ROOT / "scripts" / "fwa_web_ui.html", "wifi-booster-PC/scripts/fwa_web_ui.html"),
@@ -228,7 +234,7 @@ GitHub: https://github.com/Choysang/wifi-booster
     ]
     write_zip(pc_zip, pc_files, [("wifi-booster-PC/README.txt", pc_readme)])
 
-    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.0.zip"
+    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.1.zip"
     mobile_files = [
         (guide_path, "wifi-booster-Mobile/mobile-setup-guide.html"),
         (MOBILE_DIR / "fwa_mobile_hud.js", "wifi-booster-Mobile/fwa_mobile_hud.js"),

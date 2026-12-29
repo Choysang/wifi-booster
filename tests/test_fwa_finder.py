@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import fwa_web_finder  # noqa: E402
 
 
-class TestFwaFinderV2(unittest.TestCase):
+class TestFwaFinderV21(unittest.TestCase):
     def test_5g_100mhz_outscores_weak_bandwidth_4g(self) -> None:
         m_5g = {
             "mode": "5G(SA)", "bandwidth_mhz": 100, "ca_active": False,
@@ -25,6 +25,65 @@ class TestFwaFinderV2(unittest.TestCase):
         self.assertGreater(s5["score"], s4["score"])
         self.assertEqual(s5["grade_en"], "Excellent")
         self.assertEqual(s5["grade_zh"], "极佳")
+        self.assertIn("qoe_en", s5)
+        self.assertIn("qoe_zh", s5)
+        self.assertFalse(s5["capped"])
+
+    def test_monotonic_real_world_qoe_ordering(self) -> None:
+        """Scores must track real-world measured QoE monotonically."""
+        base = {
+            "mode": "5G(SA)", "bandwidth_mhz": 100, "ca_active": False,
+            "rsrq": -9, "temperature_c": 70.0, "ipv6_blackhole": False,
+        }
+        # Real measured BEFORE (indoor, 24 Mbps DL / 380 ms UL bloat)
+        indoor_weak = {**base, "rsrp": -91, "sinr": 5, "rank": 1, "bler": 8, "dominance_gap": 5}
+        # Severe IPv6 blackhole (1-4s page stalls) even with strong RF
+        blackhole = {**base, "rsrp": -72, "sinr": 14, "rank": 2, "bler": 0, "dominance_gap": 11, "ipv6_blackhole": True}
+        # 4G narrow 10MHz fallback
+        lte_10m = {**base, "mode": "4G(LTE)", "bandwidth_mhz": 10, "rsrp": -74, "sinr": 14, "rank": 2, "bler": 0, "dominance_gap": 12}
+        # Good window spot but still single-stream Rank 1 & warm
+        window_r1 = {**base, "rsrp": -78, "sinr": 12, "rank": 1, "bler": 1, "dominance_gap": 9, "temperature_c": 79.0}
+        # Real measured AFTER (best cool window spot, 131-178 Mbps DL / 62 ms UL)
+        window_best = {**base, "rsrp": -72, "sinr": 14, "rank": 2, "bler": 0, "dominance_gap": 11, "temperature_c": 71.0}
+
+        s_indoor = fwa_web_finder.compute_fwa_score(indoor_weak, 0, 1.5)["score"]
+        s_bh = fwa_web_finder.compute_fwa_score(blackhole, 0, 0.5)["score"]
+        s_lte = fwa_web_finder.compute_fwa_score(lte_10m, 0, 0.5)["score"]
+        s_wr1 = fwa_web_finder.compute_fwa_score(window_r1, 0, 0.8)["score"]
+        s_best = fwa_web_finder.compute_fwa_score(window_best, 0, 0.5)["score"]
+
+        self.assertLess(s_indoor, 55)
+        self.assertLessEqual(s_bh, 54)
+        self.assertLess(s_bh, s_lte)
+        self.assertLess(s_lte, s_wr1)
+        self.assertLess(s_wr1, s_best)
+        self.assertGreaterEqual(s_best, 82)
+
+    def test_water_bucket_hard_caps(self) -> None:
+        strong = {
+            "mode": "5G(SA)", "bandwidth_mhz": 100, "ca_active": False,
+            "rsrp": -72, "rsrq": -9, "sinr": 18, "rank": 2, "bler": 0,
+            "dominance_gap": 12, "temperature_c": 65.0, "ipv6_blackhole": False,
+        }
+        r_v6 = fwa_web_finder.compute_fwa_score({**strong, "ipv6_blackhole": True}, 0, 0.5)
+        self.assertTrue(r_v6["capped"])
+        self.assertLessEqual(r_v6["score"], 54)
+
+        r_bler = fwa_web_finder.compute_fwa_score({**strong, "bler": 12}, 0, 0.5)
+        self.assertTrue(r_bler["capped"])
+        self.assertLessEqual(r_bler["score"], 48)
+
+        r_sinr = fwa_web_finder.compute_fwa_score({**strong, "sinr": 0}, 0, 0.5)
+        self.assertTrue(r_sinr["capped"])
+        self.assertLessEqual(r_sinr["score"], 42)
+
+        r_rsrp = fwa_web_finder.compute_fwa_score({**strong, "rsrp": -110}, 0, 0.5)
+        self.assertTrue(r_rsrp["capped"])
+        self.assertLessEqual(r_rsrp["score"], 40)
+
+        r_hot = fwa_web_finder.compute_fwa_score({**strong, "temperature_c": 86.0}, 0, 0.5)
+        self.assertTrue(r_hot["capped"])
+        self.assertLessEqual(r_hot["score"], 65)
 
     def test_bilingual_overheating_ipv6_blackhole_and_pingpong_warnings(self) -> None:
         m = {
@@ -39,13 +98,31 @@ class TestFwaFinderV2(unittest.TestCase):
 
         joined_en = "\n".join(res_hot["warnings_en"])
         self.assertIn("IPv6 Blackhole", joined_en)
-        self.assertIn("Overheating Risk", joined_en)
+        self.assertIn("Overheating", joined_en)
         self.assertIn("Ping-Pong Handover", joined_en)
 
         joined_zh = "\n".join(res_hot["warnings_zh"])
         self.assertIn("IPv6 黑洞", joined_zh)
-        self.assertIn("高温热节流", joined_zh)
+        self.assertIn("高温过热", joined_zh)
         self.assertIn("乒乓切换", joined_zh)
+
+    def test_real_qoe_score_calibration(self) -> None:
+        fast = fwa_web_finder.compute_real_qoe_score(130.0, 26.0, 4.0, 0)
+        slow = fwa_web_finder.compute_real_qoe_score(12.0, 140.0, 35.0, 2)
+        self.assertGreaterEqual(fast["qoe_score"], 85)
+        self.assertLess(slow["qoe_score"], 55)
+
+    def test_invalid_positive_rsrq_sanitized(self) -> None:
+        m_pos = {
+            "mode": "5G(SA)", "bandwidth_mhz": 100, "ca_active": False,
+            "rsrp": -72, "rsrq": 2, "sinr": 14, "rank": 2, "bler": 0,
+            "dominance_gap": 10, "temperature_c": 65.0, "ipv6_blackhole": False,
+        }
+        m_none = {**m_pos, "rsrq": None}
+        r_pos = fwa_web_finder.compute_fwa_score(m_pos, 0, 0.5)
+        r_none = fwa_web_finder.compute_fwa_score(m_none, 0, 0.5)
+        self.assertEqual(r_pos["breakdown"]["rsrq_load"], r_none["breakdown"]["rsrq_load"])
+        self.assertEqual(r_pos["breakdown"]["rsrq_load"], 3.8)
 
     def test_cgnat_detection(self) -> None:
         self.assertTrue(fwa_web_finder.is_cgnat("100.82.111.213"))
@@ -60,8 +137,9 @@ class TestFwaFinderV2(unittest.TestCase):
         self.assertGreaterEqual(m["score"], 0)
         self.assertLessEqual(m["score"], 100)
         self.assertIn("temperature_c", m)
-        self.assertIn("warnings_en", m)
-        self.assertIn("warnings_zh", m)
+        self.assertIn("qoe_en", m)
+        self.assertIn("qoe_zh", m)
+        self.assertIn("breakdown", m)
 
 
 if __name__ == "__main__":

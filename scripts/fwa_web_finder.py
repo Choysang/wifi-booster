@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""wifi-booster v2.0 Cross-Platform FWA/5G CPE Signal Finder Web Server.
+"""wifi-booster v2.1 Cross-Platform FWA/5G CPE Signal Score Finder Web Server.
 
 Pure Python 3.10+ standard library (zero external dependencies).
-Works on Windows, macOS, Linux, and Android Termux.
-Default language: English (with 1-click EN/ZH toggle in Web UI).
+Scoring model v2.1: Shannon-inspired non-linear RF capacity + multiplicative
+airtime efficiency + water-bucket bottleneck hard caps + 5s Real QoE calibration.
+Default language: English (1-click EN/中文 toggle in Web UI).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import platform
 import random
 import re
@@ -58,15 +60,12 @@ def last_csv_number(val: Any) -> float | None:
     if not val:
         return None
     parts = [p.strip() for p in str(val).strip().split(",") if p.strip()]
-    if not parts:
-        return None
-    return parse_float(parts[-1])
+    return parse_float(parts[-1]) if parts else None
 
 
 def get_lan_ips(router_ip: str = "192.168.8.1") -> list[str]:
-    """Return local LAN IPv4 addresses, prioritizing the NIC that reaches router_ip."""
+    """Return local LAN IPv4 addresses, prioritizing the NIC reaching router_ip."""
     ips: list[str] = []
-    # 1. Highest priority: interface routing directly to CPE LAN gateway
     for probe_target in (router_ip, "192.168.1.1", "1.1.1.1"):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -77,7 +76,6 @@ def get_lan_ips(router_ip: str = "192.168.8.1") -> list[str]:
                 ips.append(ip)
         except OSError:
             pass
-    # 2. Fallback: local hostname interfaces (prefer 192.168.x.x over virtual 172.x/10.x)
     extra: list[str] = []
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -88,7 +86,6 @@ def get_lan_ips(router_ip: str = "192.168.8.1") -> list[str]:
         pass
     extra.sort(key=lambda x: (0 if x.startswith("192.168.") else 1, x))
     all_ips = ips + extra
-    # Re-sort so exact /24 match with router_ip always comes first
     prefix = ".".join(router_ip.split(".")[:3]) + "." if router_ip.count(".") == 3 else "192.168."
     all_ips.sort(key=lambda x: (0 if x.startswith(prefix) else (1 if x.startswith("192.168.") else 2)))
     return all_ips
@@ -104,11 +101,69 @@ def is_cgnat(ip_str: str) -> bool:
     return (a == 100 and 64 <= b <= 127) or a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b <= 31)
 
 
+def _shannon_sinr_eff(sinr_db: float | None) -> float:
+    """Map SINR (dB) to [0.05, 1.0] using 3GPP NR 256QAM-capped Shannon + Weber-Fechner QoE concavity.
+
+    Real 5G NR spectral efficiency follows log2(1 + SNR_linear) up to the 3GPP 256QAM ceiling
+    (7.406 bits/s/Hz), and perceived user QoE exhibits diminishing returns at very high speeds (^0.65):
+      -5 dB -> ~0.15 (near drop)
+       0 dB -> ~0.27 (very noisy; also hard-capped <=42)
+       5 dB -> ~0.44 (sluggish)
+      10 dB -> ~0.61 (fair)
+      14 dB -> ~0.75 (strong 64QAM / 130+ Mbps on 100 MHz 2x2 MIMO)
+      18 dB -> ~0.87 (fast 256QAM)
+      23+dB ->  1.00 (256QAM ceiling)
+    """
+    if sinr_db is None:
+        return 0.55
+    clamped = max(-8.0, min(26.0, float(sinr_db)))
+    snr_lin = 10.0 ** (clamped / 10.0)
+    se = min(7.406, math.log2(1.0 + snr_lin))
+    eff = (se / 7.406) ** 0.65
+    return max(0.05, min(1.0, eff))
+
+
+def _rsrp_margin_norm(rsrp_dbm: float | None) -> float:
+    """Non-linear RSRP curve [0, 1] reflecting real uplink Tx power headroom.
+
+    Below -105 dBm: cliff drop (uplink bufferbloat & disconnects)
+    -95 to -75 dBm: steep real-world gain in UL MCS & stability
+    Above -72 dBm : diminishing returns (already saturated)
+    """
+    if rsrp_dbm is None:
+        return 0.5
+    x = float(rsrp_dbm)
+    if x <= -115.0:
+        return 0.0
+    if x >= -70.0:
+        return 1.0
+    # Smooth logistic-like piecewise curve
+    if x < -95.0:
+        return 0.25 * ((x + 115.0) / 20.0)
+    if x < -78.0:
+        return 0.25 + 0.62 * ((x + 95.0) / 17.0)
+    return 0.87 + 0.13 * ((x + 78.0) / 8.0)
+
+
 def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) -> dict[str, Any]:
-    """12-factor FWA/5G/4G RF scoring model (0-100) with bilingual alerts & tips."""
+    """v2.1 Physics-Grounded FWA Score (0-100): Shannon Capacity + Water-Bucket Caps.
+
+    Structure (designed for strong correlation with real user QoE):
+      A. Multiplicative Effective Downlink Capacity (0..54 pts):
+         Carrier Capacity (5G/4G + MHz + CA) x Shannon SINR Efficiency x MIMO Rank Factor x (1 - BLER)
+      B. Uplink & Coverage Headroom (0..22 pts):
+         Non-linear RSRP curve (primary driver of UL MCS & upload bufferbloat resistance)
+      C. Quality, Interference Isolation & Stability (0..24 pts):
+         - RSRQ cell load (0..6)
+         - Co-channel dominance gap (0..8)
+         - Stability: zero ping-pong PCI flips & low SINR jitter (0..10)
+      D. Water-Bucket Bottleneck Hard Caps & Thermal Penalties:
+         Prevents a single fatal issue (IPv6 blackhole, BLER>=10%, SINR<=0dB,
+         critical overheating >=85C) from hiding behind a high additive score!
+    """
     mode = str(metrics.get("mode") or "")
     is_5g = "5G" in mode.upper()
-    bw_mhz = parse_int(metrics.get("bandwidth_mhz")) or (20 if not is_5g else 40)
+    bw_mhz = parse_int(metrics.get("bandwidth_mhz")) or (40 if is_5g else 15)
     ca_active = bool(metrics.get("ca_active"))
     rsrp = metrics.get("rsrp")
     rsrq = metrics.get("rsrq")
@@ -117,94 +172,159 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
     bler = metrics.get("bler")
     dom_gap = metrics.get("dominance_gap")
     temp_c = metrics.get("temperature_c")
+    ipv6_blackhole = bool(metrics.get("ipv6_blackhole"))
 
-    # 1. Generation & Carrier Capacity (max 18)
-    cap_pts = 0.0
+    # A. Multiplicative Effective Capacity (max 54 pts)
     if is_5g:
-        cap_pts = 16.0 if bw_mhz >= 80 else (13.0 if bw_mhz >= 40 else 10.0)
+        # 100MHz -> 1.0, 60MHz -> 0.86, 40MHz -> 0.76, 20MHz -> 0.62
+        bw_factor = min(1.0, 0.48 + 0.52 * math.sqrt(max(5.0, min(100.0, float(bw_mhz))) / 100.0))
         if "SA" in mode.upper():
-            cap_pts += 1.0
+            bw_factor = min(1.0, bw_factor + 0.03)
     else:
-        cap_pts = min(9.0, 4.0 + (bw_mhz / 20.0) * 4.0)
+        # 4G LTE caps lower than 100MHz 5G NR (20MHz LTE -> ~0.55, 10MHz -> ~0.42)
+        bw_factor = min(0.62, 0.28 + 0.30 * math.sqrt(max(5.0, min(40.0, float(bw_mhz))) / 20.0))
     if ca_active:
-        cap_pts += 1.0
-    cap_pts = min(18.0, cap_pts)
+        bw_factor = min(1.0, bw_factor + 0.08)
 
-    # 2. RSRP (max 22): -112 -> 0, -72 -> 22
-    rsrp_pts = max(0.0, min(22.0, ((rsrp + 112.0) / 40.0) * 22.0)) if rsrp is not None else 0.0
-    # 3. SINR (max 28): 0 -> 0, 22 -> 28
-    sinr_pts = max(0.0, min(28.0, (sinr / 22.0) * 28.0)) if sinr is not None else 0.0
-    # 4. RSRQ cell-load quality (max 5)
-    rsrq_pts = max(0.0, min(5.0, ((rsrq + 18.0) / 12.0) * 5.0)) if rsrq is not None else 3.0
-    # 5. MIMO Rank (max 10)
-    rank_pts = 5.0 if rank is None else (10.0 if rank >= 4 else (8.0 if rank >= 2 else (2.5 if rank == 1 else 0.0)))
-    # 6. BLER (max 7)
-    bler_pts = 4.0 if bler is None else max(0.0, min(7.0, (1.0 - bler / 10.0) * 7.0))
-    # 7. Co-channel Dominance Gap (max 5)
-    dom_pts = 5.0 if dom_gap is None else max(0.0, min(5.0, (dom_gap / 12.0) * 5.0))
-    # 8. Stability (max 5)
-    stab_pts = max(0.0, 5.0 - min(3.0, pci_flips * 1.5) - min(2.0, max(0.0, sinr_std - 1.5) * 0.5))
-    # Thermal throttling penalty (>= 82C)
-    thermal_penalty = 6.0 if (temp_c is not None and temp_c >= 85) else (3.0 if (temp_c is not None and temp_c >= 82) else 0.0)
+    sinr_eff = _shannon_sinr_eff(sinr)
+    if rank is None:
+        rank_factor = 0.85
+    elif rank >= 4:
+        rank_factor = 1.00
+    elif rank == 2:
+        rank_factor = 0.93
+    elif rank == 1:
+        rank_factor = 0.66
+    else:
+        rank_factor = 0.35
 
-    total = max(0, min(100, round(cap_pts + rsrp_pts + sinr_pts + rsrq_pts + rank_pts + bler_pts + dom_pts + stab_pts - thermal_penalty)))
+    bler_eff = 0.96 if bler is None else max(0.30, 1.0 - (max(0.0, float(bler)) / 100.0) * 2.2)
+    # Combine multiplicatively: bad SINR OR bad Rank OR high BLER drags capacity realistically
+    capacity_pts = 54.0 * bw_factor * (0.18 + 0.82 * sinr_eff) * rank_factor * bler_eff
+
+    # B. Uplink & Coverage Margin (max 22 pts)
+    rsrp_pts = 22.0 * _rsrp_margin_norm(rsrp)
+
+    # C. Load, Isolation & Stability (max 24 pts)
+    # 3GPP NR/LTE valid RSRQ is strictly <= 0 dB (some CPE firmwares report bogus positive ints like +2)
+    valid_rsrq = float(rsrq) if (rsrq is not None and -43.0 <= float(rsrq) <= 0.0) else None
+    rsrq_pts = 3.8 if valid_rsrq is None else max(0.0, min(6.0, ((valid_rsrq + 18.0) / 11.0) * 6.0))
+    dom_pts = 6.5 if dom_gap is None else max(0.0, min(8.0, ((float(dom_gap) + 2.0) / 14.0) * 8.0))
+    stab_pts = max(0.0, 10.0 - min(6.0, pci_flips * 2.5) - min(4.0, max(0.0, sinr_std - 1.2) * 0.9))
+
+    raw_score = capacity_pts + rsrp_pts + rsrq_pts + dom_pts + stab_pts
+
+    # D. Thermal penalty + Water-Bucket Hard Caps
+    thermal_penalty = 0.0
+    if temp_c is not None:
+        if temp_c >= 85:
+            thermal_penalty = 10.0
+        elif temp_c >= 82:
+            thermal_penalty = 6.0
+        elif temp_c >= 78:
+            thermal_penalty = 2.0
+    score_after_thermal = raw_score - thermal_penalty
+
+    cap_reasons_en: list[str] = []
+    cap_reasons_zh: list[str] = []
+    cap_limit = 100.0
+
+    if ipv6_blackhole:
+        cap_limit = min(cap_limit, 54.0)
+        cap_reasons_en.append("Score capped ≤54 due to IPv6 Blackhole (causes 1–4s stalls on every new site)")
+        cap_reasons_zh.append("因存在 IPv6 黑洞（每次开新网页卡顿 1–4 秒），总分硬封顶 ≤54 分")
+    if bler is not None and bler >= 10:
+        cap_limit = min(cap_limit, 48.0)
+        cap_reasons_en.append(f"Score capped ≤48 due to severe block errors (BLER {bler}%)")
+        cap_reasons_zh.append(f"因误块率过高（BLER {bler}% 导致频繁丢包重传），总分硬封顶 ≤48 分")
+    if sinr is not None and sinr <= 0:
+        cap_limit = min(cap_limit, 42.0)
+        cap_reasons_en.append(f"Score capped ≤42 due to noise floor exceeding signal (SINR {sinr} dB)")
+        cap_reasons_zh.append(f"因噪声压过信号（SINR {sinr} dB），总分硬封顶 ≤42 分")
+    if rsrp is not None and rsrp <= -108:
+        cap_limit = min(cap_limit, 40.0)
+        cap_reasons_en.append(f"Score capped ≤40 due to near-disconnect signal ({rsrp} dBm)")
+        cap_reasons_zh.append(f"因信号濒临断线边缘（RSRP {rsrp} dBm），总分硬封顶 ≤40 分")
+    if temp_c is not None and temp_c >= 85:
+        cap_limit = min(cap_limit, 65.0)
+        cap_reasons_en.append(f"Score capped ≤65 due to critical overheating ({temp_c:.0f}°C)")
+        cap_reasons_zh.append(f"因机身严重过热（{temp_c:.0f}°C 极易热降频掉速），总分硬封顶 ≤65 分")
+
+    total = max(0, min(100, round(min(score_after_thermal, cap_limit))))
 
     warnings_en: list[str] = []
     warnings_zh: list[str] = []
     advice_en: list[str] = []
     advice_zh: list[str] = []
 
-    if metrics.get("ipv6_blackhole"):
-        warnings_en.append("IPv6 Blackhole: WAN has only link-local fe80::. Reconnect mobile data in router admin.")
-        warnings_zh.append("IPv6 黑洞警报：WAN 仅本地链路 fe80::，请在路由器后台断开并重连一次移动网络。")
+    if ipv6_blackhole:
+        warnings_en.append("IPv6 Blackhole: Router WAN lost global IPv6 (fe80:: only). Reconnect mobile data in router admin.")
+        warnings_zh.append("IPv6 黑洞警报：路由器外网丢失全局 IPv6（仅剩 fe80::），请在后台断开并重连一次移动网络。")
     if temp_c is not None:
         if temp_c >= 82:
-            warnings_en.append(f"Overheating Risk ({temp_c:.0f}°C): Avoid direct sunlight and elevate the router for airflow.")
-            warnings_zh.append(f"高温热节流风险（{temp_c:.0f}°C）：请避开窗台阳光直晒，垫高机身保持底部进风。")
+            warnings_en.append(f"Overheating ({temp_c:.0f}°C): Keep out of direct sun & raise router base for airflow to prevent throttling.")
+            warnings_zh.append(f"高温过热（{temp_c:.0f}°C）：立即避开窗台直射阳光并垫高底部通风，防止热降频掉速。")
         elif temp_c >= 75:
-            warnings_en.append(f"Running Warm ({temp_c:.0f}°C): Keep away from direct sunlight or curtains blocking vents.")
-            warnings_zh.append(f"机身偏热（{temp_c:.0f}°C）：避免太阳直晒或窗帘遮挡散热孔。")
+            warnings_en.append(f"Running Warm ({temp_c:.0f}°C): Avoid direct sunlight or curtains blocking vents.")
+            warnings_zh.append(f"机身偏热（{temp_c:.0f}°C）：避免阳光直晒或窗帘遮挡散热孔。")
     if pci_flips >= 2:
-        warnings_en.append(f"Ping-Pong Handover ({pci_flips} cell flips in 30s): Move slightly or lock PCI after stabilizing.")
-        warnings_zh.append(f"检测到乒乓切换（30 秒内小区跳变 {pci_flips} 次）：微调位置或稳定后考虑 PCI 锁区。")
+        warnings_en.append(f"Ping-Pong Handover ({pci_flips} cell flips in 30s): Move slightly to stabilize or lock PCI.")
+        warnings_zh.append(f"检测到乒乓切换（30 秒内基站跳变 {pci_flips} 次）：微调位置避开边缘区，或稳定后锁定小区。")
 
     if not is_5g:
-        advice_en.append("Dropped to 4G LTE — move closer to an outer window to re-lock 5G high-bandwidth carrier.")
-        advice_zh.append("当前回落至 4G LTE，优先移到朝外高处窗边争取重新接入 5G 大带宽载波。")
+        advice_en.append("Currently on 4G LTE — move closer to an outer window to reconnect to faster 5G.")
+        advice_zh.append("当前回落到了 4G — 请往朝外窗边或高处移动，争取重新连上大带宽 5G。")
     if dom_gap is not None and dom_gap <= 6 and (sinr is not None and sinr < 12):
-        advice_en.append(f"Co-channel interference (gap only {dom_gap} dB) — rotate 45° clockwise and wait 6s to shield rival towers.")
-        advice_zh.append(f"同频邻区竞争强（优势差仅 {dom_gap} dB）— 顺时针转 45° 停 6 秒，用墙体挡掉反方向干扰小区。")
+        advice_en.append(f"Competing nearby towers (gap {dom_gap} dB) — rotate 45° clockwise and wait 6s so walls shield rival towers.")
+        advice_zh.append(f"周边同频基站打架（仅差 {dom_gap} dB）— 顺时针转 45° 停 6 秒，利用墙体挡住反方向干扰塔。")
     if rsrp is not None and rsrp < -88:
-        advice_en.append("Weak signal — place near a window and away from metal grilles, concrete walls, or tinted film.")
-        advice_zh.append("信号偏弱 — 尽量移到临街窗边，远离金属防盗网、承重墙和金属隔热膜。")
+        advice_en.append("Weak signal — move near an open window and away from metal grilles, concrete walls, or tinted glass.")
+        advice_zh.append("信号偏弱 — 尽量移到临街窗边高处，避开金属防盗网、承重墙和金属隔热膜。")
     if rank == 1 and (rsrp is not None and rsrp >= -85):
-        advice_en.append("Stuck on single stream (Rank 1) — try rotating 30°–90° or raising 30 cm to unlock MIMO Rank 2.")
-        advice_zh.append("仍为单流 Rank 1 — 试着微调机身角度 30°–90° 或垫高 30cm 激活双流 Rank 2。")
+        advice_en.append("Single-stream mode (Rank 1) — rotate 30°–90° or raise 30 cm to unlock dual-stream (Rank 2) for ~2× speed.")
+        advice_zh.append("当前单通道传输（Rank 1）— 微调机身角度 30°–90° 或垫高 30cm，触发双通道（Rank 2）网速可大幅提升。")
     if rsrq is not None and rsrq <= -14:
-        advice_en.append(f"Congested cell (RSRQ {rsrq} dB) — try facing another window direction for a less loaded sector.")
-        advice_zh.append(f"当前基站负载偏高（RSRQ {rsrq} dB）— 可换一面朝向不同的窗户尝试更空闲扇区。")
+        advice_en.append(f"Busy cell tower (RSRQ {rsrq} dB) — try a window facing another direction for a less crowded tower.")
+        advice_zh.append(f"当前连接的基站较拥堵（RSRQ {rsrq} dB）— 可换另一扇不同朝向的窗户试试更空闲的基站。")
     if not advice_en:
-        advice_en.append("Great spot! Tap Save Spot, test the 8-direction compass, and check Wi-Fi backhaul at your desk.")
-        advice_zh.append("当前位置表现优秀！建议点「记录位置」、用 8 方向罗盘微调朝向，并回办公桌复核 Wi-Fi 信号。")
+        advice_en.append("Strong spot! Save this spot, verify with the 360° compass, then run a 5s Speed Check.")
+        advice_zh.append("表现很棒！建议点「记录位置」、用 360° 罗盘确认最佳朝向，再跑一次「5秒真机验速」。")
 
-    grade_en = "Excellent" if total >= 82 else ("Good" if total >= 68 else ("Fair" if total >= 50 else "Weak"))
-    grade_zh = "极佳" if total >= 82 else ("良好" if total >= 68 else ("一般" if total >= 50 else "较差"))
+    if total >= 80:
+        grade_en, grade_zh = "Excellent", "极佳"
+        qoe_en = "Silky smooth: 4K streaming, crisp video calls, low-lag gaming & fast uploads"
+        qoe_zh = "丝滑流畅：4K 超清、高清视频会议、低延迟游戏与大文件上传都很稳"
+    elif total >= 68:
+        grade_en, grade_zh = "Good", "良好"
+        qoe_en = "Smooth daily use: HD/4K video & calls work well; fine-tune angle for extra headroom"
+        qoe_zh = "日常顺畅：刷视频、开会流畅；微调角度或散热还能再榨出更高峰值"
+    elif total >= 52:
+        grade_en, grade_zh = "Fair", "一般"
+        qoe_en = "Usable with occasional stutter: browsing OK, heavy uploads or calls may spike"
+        qoe_zh = "勉强够用：普通浏览还行，但上传文件或打视频容易抖动卡顿，建议继续找窗位"
+    else:
+        grade_en, grade_zh = "Weak", "较差"
+        qoe_en = "Slow or unstable: high risk of buffering & lag spikes — move closer to a window or fix red alerts"
+        qoe_zh = "偏慢或不稳定：容易转圈、卡顿丢包 — 请移到窗边高处或先解决上方红色告警"
 
     return {
         "score": total,
         "grade": grade_en,
         "grade_en": grade_en,
         "grade_zh": grade_zh,
+        "qoe_en": qoe_en,
+        "qoe_zh": qoe_zh,
+        "capped": cap_limit < 100.0,
+        "cap_reasons_en": cap_reasons_en,
+        "cap_reasons_zh": cap_reasons_zh,
         "breakdown": {
-            "capacity": round(cap_pts, 1),
-            "rsrp": round(rsrp_pts, 1),
-            "sinr": round(sinr_pts, 1),
-            "rsrq": round(rsrq_pts, 1),
-            "rank": round(rank_pts, 1),
-            "bler": round(bler_pts, 1),
-            "dominance": round(dom_pts, 1),
+            "effective_capacity": round(capacity_pts, 1),
+            "uplink_rsrp": round(rsrp_pts, 1),
+            "rsrq_load": round(rsrq_pts, 1),
+            "cochannel_isolation": round(dom_pts, 1),
             "stability": round(stab_pts, 1),
             "thermal_penalty": round(thermal_penalty, 1),
+            "hard_cap": None if cap_limit >= 100.0 else int(cap_limit),
         },
         "warnings": warnings_en,
         "warnings_en": warnings_en,
@@ -212,6 +332,30 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
         "advice": advice_en,
         "advice_en": advice_en,
         "advice_zh": advice_zh,
+    }
+
+
+def compute_real_qoe_score(dl_mbps: float | None, ping_avg_ms: float | None, ping_jitter_ms: float | None, loss_count: int) -> dict[str, Any]:
+    """Convert actual 5s speed + ping measurement into a 0-100 Real QoE Score."""
+    if dl_mbps is None and ping_avg_ms is None:
+        return {"qoe_score": None, "verdict_en": "Test failed", "verdict_zh": "测速失败"}
+    # Speed term (0..55): log scale so 5->15, 25->32, 80->46, 150+->55
+    sp_pts = 0.0
+    if dl_mbps is not None and dl_mbps > 0:
+        sp_pts = min(55.0, 55.0 * (math.log10(1.0 + dl_mbps) / math.log10(1.0 + 160.0)))
+    # Latency term (0..30): <=25ms -> 30, 60ms -> 20, 120ms -> 8, >=200ms -> 0
+    lat_pts = 15.0
+    if ping_avg_ms is not None:
+        lat_pts = max(0.0, min(30.0, 30.0 * (1.0 - max(0.0, ping_avg_ms - 22.0) / 160.0)))
+    # Jitter + Loss term (0..15)
+    jit_pen = min(8.0, max(0.0, (ping_jitter_ms or 0.0) - 8.0) * 0.25)
+    loss_pen = min(15.0, loss_count * 5.0)
+    stab_pts = max(0.0, 15.0 - jit_pen - loss_pen)
+    total = max(0, min(100, round(sp_pts + lat_pts + stab_pts)))
+    return {
+        "qoe_score": total,
+        "verdict_en": "Confirmed Fast & Smooth" if total >= 78 else ("Confirmed Good" if total >= 60 else "Real Speed Limited (Check Tower Load / Wi-Fi)"),
+        "verdict_zh": "实测极速流畅" if total >= 78 else ("实测表现良好" if total >= 60 else "实测速率受限（可能基站拥堵或 Wi-Fi 隔墙）"),
     }
 
 
@@ -266,13 +410,8 @@ class CpeClient:
                 l_resp = self._zlt_post(
                     self.router_ip,
                     {
-                        "cmd": 100,
-                        "method": "POST",
-                        "sessionId": sid,
-                        "username": self.username,
-                        "passwd": pw_hash,
-                        "isAutoUpgrade": "0",
-                        "language": "en",
+                        "cmd": 100, "method": "POST", "sessionId": sid, "username": self.username,
+                        "passwd": pw_hash, "isAutoUpgrade": "0", "language": "en",
                     },
                 )
                 if not l_resp.get("success") or not l_resp.get("sessionId"):
@@ -310,18 +449,18 @@ class CpeClient:
         self._demo_step += 1
         phase = (self._demo_step // 4) % 3
         if phase == 0:
-            rsrp, sinr, rank, bler, nb_rsrp, temp = -91 + random.randint(-1, 1), 6 + random.randint(-1, 1), 1, 6, -96, 74
+            rsrp, sinr, rank, bler, nb_rsrp, temp = -91 + random.randint(-1, 1), 5 + random.randint(-1, 1), 1, 7, -95, 73
         elif phase == 1:
-            rsrp, sinr, rank, bler, nb_rsrp, temp = -79 + random.randint(-1, 1), 12 + random.randint(-1, 1), 2, 1, -88, 76
+            rsrp, sinr, rank, bler, nb_rsrp, temp = -79 + random.randint(-1, 1), 12 + random.randint(-1, 1), 2, 1, -88, 75
         else:
-            rsrp, sinr, rank, bler, nb_rsrp, temp = -72 + random.randint(-1, 1), 17 + random.randint(-1, 1), 2, 0, -85, 78
+            rsrp, sinr, rank, bler, nb_rsrp, temp = -72 + random.randint(-1, 1), 18 + random.randint(-1, 1), 2, 0, -86, 71
         return {
             "operator": "DEMO-5G", "mode": "5G(SA)", "band": "n78", "bandwidth_mhz": 100, "ca_active": False,
             "pci": "346", "freq": "620640", "rsrp": rsrp, "rssi": rsrp + 24, "rsrq": -9, "sinr": sinr,
             "rank": rank, "bler": bler, "dl_mcs": 15 if rank == 2 else 10, "ul_mcs": 25 if rank == 2 else 18,
             "cqi": 10 if rank == 2 else 3, "max_dl_qam": "64QAM",
             "neighbors": [{"freq": "620640", "pci": "347", "rsrp": nb_rsrp, "rsrq": -10, "sinr": 2, "same_freq": True}],
-            "dominance_gap": rsrp - nb_rsrp, "temperature_c": float(temp), "cpu_pct": round(55.0 + random.uniform(-4, 8), 1),
+            "dominance_gap": rsrp - nb_rsrp, "temperature_c": float(temp), "cpu_pct": round(52.0 + random.uniform(-4, 8), 1),
             "wan_ip": "100.82.0.10", "is_cgnat": True, "wan_ipv6": "2405:8d40:demo::1", "ipv6_blackhole": False,
             "connected_clients": 4, "cpe_hop_ms": round(random.uniform(1.0, 2.5), 1),
             "wan_rx_kbps": round(random.uniform(80, 900), 1), "wan_tx_kbps": round(random.uniform(20, 200), 1),
@@ -359,7 +498,8 @@ class CpeClient:
                 freq = str(net.get("FREQ_5G") if is_5g else net.get("FREQ") or "")
                 rsrp = parse_int(net.get("RSRP_5G") if is_5g else net.get("RSRP"))
                 rssi = parse_int(net.get("RSSI_5G") if is_5g else net.get("RSSI"))
-                rsrq = parse_int(net.get("RSRQ_5G") if is_5g else net.get("RSRQ"))
+                rsrq_raw = parse_int(net.get("RSRQ_5G") if is_5g else net.get("RSRQ"))
+                rsrq = rsrq_raw if (rsrq_raw is not None and -43 <= rsrq_raw <= 0) else None
                 sinr = parse_int(net.get("SINR_5G") if is_5g else net.get("SINR"))
                 rank = parse_int(net.get("rank_5g") if is_5g else net.get("rank_4g"))
                 bler = parse_int(net.get("bler_5g") if is_5g else net.get("bler_4g"))
@@ -452,10 +592,11 @@ class CpeClient:
 
 
 def run_spot_speed_test(demo: bool = False) -> dict[str, Any]:
-    """Sequential 5-second micro-benchmark: 8 pings to 1.1.1.1 -> 4s Cloudflare DL."""
+    """Sequential 5s real QoE calibration: 8 pings to 1.1.1.1 -> 4s Cloudflare DL."""
     if demo:
         time.sleep(1.2)
-        return {"ping_min_ms": 21.0, "ping_avg_ms": 34.5, "ping_max_ms": 52.0, "ping_loss": 0, "dl_mbps": 128.4}
+        qoe = compute_real_qoe_score(128.4, 34.5, 6.2, 0)
+        return {"ping_min_ms": 21.0, "ping_avg_ms": 34.5, "ping_max_ms": 52.0, "ping_jitter_ms": 6.2, "ping_loss": 0, "dl_mbps": 128.4, **qoe}
 
     is_win = platform.system().lower() == "windows"
     ping_cmd = ["ping", "-n", "8", "-w", "1200", "1.1.1.1"] if is_win else ["ping", "-c", "8", "-W", "2", "1.1.1.1"]
@@ -468,10 +609,11 @@ def run_spot_speed_test(demo: bool = False) -> dict[str, Any]:
         pass
 
     loss = max(0, 8 - len(rtts))
+    jitter = round(sum(abs(rtts[i] - rtts[i - 1]) for i in range(1, len(rtts))) / (len(rtts) - 1), 1) if len(rtts) > 1 else None
     dl_mbps: float | None = None
     try:
         t0 = time.perf_counter()
-        req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=25000000", headers={"User-Agent": "wifi-booster/2.0"})
+        req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=25000000", headers={"User-Agent": "wifi-booster/2.1"})
         total = 0
         with urllib.request.urlopen(req, timeout=6) as resp:
             while time.perf_counter() - t0 < 4.0:
@@ -484,12 +626,16 @@ def run_spot_speed_test(demo: bool = False) -> dict[str, Any]:
     except Exception:
         dl_mbps = None
 
+    ping_avg = round(sum(rtts) / len(rtts), 1) if rtts else None
+    qoe = compute_real_qoe_score(dl_mbps, ping_avg, jitter, loss)
     return {
         "ping_min_ms": round(min(rtts), 1) if rtts else None,
-        "ping_avg_ms": round(sum(rtts) / len(rtts), 1) if rtts else None,
+        "ping_avg_ms": ping_avg,
         "ping_max_ms": round(max(rtts), 1) if rtts else None,
+        "ping_jitter_ms": jitter,
         "ping_loss": loss,
         "dl_mbps": dl_mbps,
+        **qoe,
     }
 
 
@@ -563,7 +709,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("Error: Python 3.10+ is required.\n")
         return 2
 
-    parser = argparse.ArgumentParser(description="wifi-booster Cross-Platform FWA/5G CPE Signal Finder Web Server")
+    parser = argparse.ArgumentParser(description="wifi-booster v2.1 Cross-Platform FWA/5G CPE Signal Score Finder")
     parser.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0 for LAN mobile access)")
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default 8765)")
     parser.add_argument("--router-ip", default="192.168.8.1", help="CPE router IP used to prioritize matching LAN IP")
@@ -586,7 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cpe, ui_html, server_info))
 
     print("==================================================================")
-    print("  wifi-booster v2.0 FWA Signal Finder (EN / 中文)")
+    print("  wifi-booster v2.1 FWA Signal Score Finder (EN / 中文)")
     print("==================================================================")
     print(f"  PC Browser    : {local_url}")
     if mobile_urls:

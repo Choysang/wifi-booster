@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>wifi-booster v2.0 · Mobile FWA Score Finder Setup (EN / 中文)</title>
+<title>wifi-booster v2.1 · Mobile FWA Score Finder Setup (EN / 中文)</title>
 <style>
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:16px; line-height:1.55; }
   .wrap { max-width:680px; margin:0 auto; }
@@ -32,7 +32,7 @@
   <!-- English (Default) -->
   <div id="sec-en">
     <div class="card">
-      <div class="muted">Zero-PC, Zero-App, Zero-CORS: Runs right inside your router admin page (<code>http://192.168.8.1</code>) on iOS Safari &amp; Android Chrome. Combines all 12 cellular &amp; thermal factors into one simple <strong>0–100 Score</strong> + 360° compass.</div>
+      <div class="muted">Zero-PC, Zero-App, Zero-CORS: Runs right inside your router admin page (<code>http://192.168.8.1</code>) on iOS Safari &amp; Android Chrome. Combines all 12 cellular &amp; thermal factors via our <strong>v2.1 Shannon + Bottleneck-Capped 0–100 Score</strong>, 3-step guide, plain-language metric glossary &amp; 360° compass.</div>
     </div>
     <div class="card">
       <h2>Option 1: iOS / Android Browser Bookmarklet (Recommended · 30s Setup)</h2>
@@ -62,11 +62,25 @@ const lastCsv = (v) =&gt; {
 const arr = String(v ?? &quot;&quot;).trim().split(&quot;,&quot;).map((x) =&gt; x.trim()).filter(Boolean);
 return arr.length ? parseFloat(arr[arr.length - 1]) : null;
 };
+const shannonSinr = (s) =&gt; {
+if (s === null) return 0.55;
+const c = Math.max(-8, Math.min(26, s));
+const se = Math.min(7.406, Math.log2(1 + Math.pow(10, c / 10)));
+return Math.max(0.05, Math.min(1, Math.pow(se / 7.406, 0.65)));
+};
+const rsrpNorm = (x) =&gt; {
+if (x === null) return 0.5;
+if (x &lt;= -115) return 0;
+if (x &gt;= -70) return 1;
+if (x &lt; -95) return 0.25 * ((x + 115) / 20);
+if (x &lt; -78) return 0.25 + 0.62 * ((x + 95) / 17);
+return 0.87 + 0.13 * ((x + 78) / 8);
+};
 let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
 let beepOn = false, audioCtx = null, timer = null;
 let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
-const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 65 ? &quot;#38bdf8&quot; : s &gt;= 50 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
+const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 68 ? &quot;#38bdf8&quot; : s &gt;= 52 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
 const beep = (sc) =&gt; {
 if (!beepOn) return;
 try {
@@ -86,26 +100,28 @@ root.style.cssText =
 &quot;position:fixed;inset:0;z-index:999999;background:#070c18;color:#f8fafc;overflow:auto;padding:12px;font-family:-apple-system,BlinkMacSystemFont,&#x27;PingFang SC&#x27;,&#x27;Microsoft YaHei&#x27;,sans-serif;line-height:1.45;&quot;;
 root.innerHTML = `
 &lt;div style=&quot;max-width:520px;margin:0 auto;&quot;&gt;
-&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;&quot;&gt;
+&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;&quot;&gt;
 &lt;div style=&quot;font-size:17px;font-weight:900;&quot;&gt;wifi-booster &lt;span style=&quot;color:#38bdf8&quot; id=&quot;wb-sub&quot;&gt;FWA Score&lt;/span&gt;&lt;/div&gt;
 &lt;div style=&quot;display:flex;gap:6px;&quot;&gt;
 &lt;button id=&quot;wb-lang&quot; style=&quot;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;&quot;&gt;中文&lt;/button&gt;
 &lt;button id=&quot;wb-close&quot; style=&quot;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:5px 11px;font-size:12px;font-weight:700;&quot;&gt;Close&lt;/button&gt;
 &lt;/div&gt;
 &lt;/div&gt;
-&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:10px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
+&lt;div id=&quot;wb-guide&quot; style=&quot;font-size:11px;color:#94a3b8;background:#11192d;border:1px solid #253459;border-radius:10px;padding:8px 10px;margin-bottom:8px;&quot;&gt;&lt;/div&gt;
+&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:8px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
 &lt;div id=&quot;wb-warn&quot;&gt;&lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:16px;padding:14px;margin-bottom:10px;text-align:center;&quot;&gt;
 &lt;div id=&quot;wb-score&quot; style=&quot;font-size:64px;font-weight:900;line-height:1;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
-&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:4px;&quot;&gt;&lt;/div&gt;
-&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;&quot;&gt;
+&lt;div id=&quot;wb-qoe&quot; style=&quot;font-size:12px;color:#e2e8f0;background:#18233d;padding:7px 10px;border-radius:9px;margin-top:6px;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:6px;&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
 &lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
 &lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
 &lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
-&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&lt;/div&gt;
+&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score&lt;/div&gt;
 &lt;div id=&quot;wb-dirs&quot; style=&quot;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;&quot;&gt;&lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
@@ -113,8 +129,8 @@ root.innerHTML = `
 &lt;div id=&quot;wb-spots&quot; style=&quot;font-size:12px;color:#94a3b8;&quot;&gt;--&lt;/div&gt;
 &lt;/div&gt;
 &lt;details style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:10px 12px;&quot;&gt;
-&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 Technical Details (RF / Temp / IPv6)&lt;/summary&gt;
-&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;&quot;&gt;--&lt;/div&gt;
+&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 What Metrics Mean &amp;amp; RF Details&lt;/summary&gt;
+&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;line-height:1.55;&quot;&gt;--&lt;/div&gt;
 &lt;/details&gt;
 &lt;/div&gt;`;
 document.body.appendChild(root);
@@ -123,11 +139,14 @@ const zh = lang === &quot;zh&quot;;
 document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; : &quot;中文&quot;;
 document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
 document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
+document.getElementById(&quot;wb-guide&quot;).innerHTML = zh
+? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 放窗边高处停稳 6 秒看分数 → ② 顺时针每转 45° 停 6 秒点下方朝向格找 👑 最高分 → ③ 点「📍 记录此位置」再换窗对比！&quot;
+: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place high near a window &amp;amp; wait 6s → ② Rotate 45° clockwise, wait 6s &amp;amp; tap angle buttons to find 👑 best angle → ③ Tap &#x27;📍 Save Spot&#x27; &amp;amp; compare rooms!&quot;;
 document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
 document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
 document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
 document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
-document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 查看底层参数（射频 / 温度 / IPv6）&quot; : &quot;🔬 Technical Details (RF / Temp / IPv6)&quot;;
+document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 指标白话解释与底层参数&quot; : &quot;🔬 What Metrics Mean &amp; Technical Details&quot;;
 renderDirs();
 renderSpots();
 if (lastSnap) drawSnap(lastSnap);
@@ -187,7 +206,7 @@ vEl.style.borderColor = &quot;#38bdf8&quot;;
 vEl.textContent = zh ? `⏳ 稳定采集中 (${hist.length}/3)... 请保持不动 4 秒` : `⏳ Hold still (${hist.length}/3)... stabilizing score`;
 } else if (x.v6Blackhole) {
 vEl.style.borderColor = &quot;#ef4444&quot;;
-vEl.textContent = zh ? &quot;🚨 发现 IPv6 黑洞 — 请在移动网络配置断开重连&quot; : &quot;🚨 IPv6 Blackhole — Reconnect mobile data in router&quot;;
+vEl.textContent = zh ? &quot;🚨 IPv6 黑洞封顶 (≤54) — 请在后台断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole Cap (≤54) — Reconnect mobile data&quot;;
 } else if (x.sm &gt;= topBest - 2 &amp;&amp; x.sm &gt;= 74) {
 vEl.style.borderColor = &quot;#22c55e&quot;;
 vEl.textContent = zh ? `🏆 当前就是目前最佳！（${x.sm} / 100 分）` : `🏆 BEST SPOT SO FAR! (Score ${x.sm}/100)`;
@@ -199,27 +218,37 @@ vEl.style.borderColor = &quot;#38bdf8&quot;;
 vEl.textContent = zh ? `🔎 当前 ${x.sm} 分（最高 ${topBest} 分）— 可继续挪窗或转 45°` : `🔎 Score ${x.sm}/100 (Best: ${topBest}) — Try another spot/angle`;
 }
 const warns = [];
-if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：WAN 仅 fe80::，请断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole: WAN is fe80:: only — reconnect mobile data&quot;);
-if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身温度 ${x.temp}°C 偏高，避免阳光直晒` : `🔥 Warm (${x.temp}°C) — avoid direct sunlight &amp; keep vents clear`);
-if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内小区跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} cell flips in 30s)`);
+if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：外网无全局 IPv6，打开网页会卡顿 1–4 秒（总分≤54）&quot; : &quot;🚨 IPv6 Blackhole: causes 1–4s page stalls (capped ≤54) — reconnect mobile data&quot;);
+if (x.bler !== null &amp;&amp; x.bler &gt;= 10) warns.push(zh ? `🚨 误块率过高 (${x.bler}%)：频繁丢包重传（总分≤48）` : `🚨 Severe BLER (${x.bler}%): heavy retransmissions (capped ≤48)`);
+if (x.sinr !== null &amp;&amp; x.sinr &lt;= 0) warns.push(zh ? `🚨 噪声压过信号 (SINR ${x.sinr} dB)：总分≤42` : `🚨 Noise exceeds signal (SINR ${x.sinr} dB): capped ≤42`);
+if (x.rsrp !== null &amp;&amp; x.rsrp &lt;= -108) warns.push(zh ? `🚨 信号濒临断线 (${x.rsrp} dBm)：总分≤40` : `🚨 Near-disconnect signal (${x.rsrp} dBm): capped ≤40`);
+if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身偏热 ${x.temp}°C，避开阳光直晒防止降速` : `🔥 Warm (${x.temp}°C) — keep shaded &amp; ventilated to prevent throttling`);
+if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内基站跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} flips in 30s)`);
 document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
 const se = document.getElementById(&quot;wb-score&quot;); se.textContent = x.sc; se.style.color = col(x.sc);
-document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 82 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 50 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
-document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
-document.getElementById(&quot;wb-tech&quot;).innerHTML =
-`${x.mode} ${x.band} (${x.bw}MHz) · PCI ${x.pci}&lt;br/&gt;RSRP: ${x.rsrp ?? &quot;-&quot;} dBm · SINR: ${x.sinr ?? &quot;-&quot;} dB · Rank: ${x.rank ?? &quot;-&quot;} · BLER: ${x.bler ?? &quot;-&quot;}%&lt;br/&gt;Co-Ch Gap: ${x.gap ?? &quot;-&quot;} dB · Temp: ${x.temp ?? &quot;-&quot;}°C · CPU: ${x.cpu ?? &quot;-&quot;}%`;
+document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 80 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 52 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
+document.getElementById(&quot;wb-qoe&quot;).textContent = x.sc &gt;= 80
+? (zh ? &quot;✨ 体感：4K、视频会议、低延迟游戏与大文件上传都很稳&quot; : &quot;✨ Feel: Silky smooth for 4K, video calls, gaming &amp; uploads&quot;)
+: x.sc &gt;= 68 ? (zh ? &quot;✨ 体感：日常刷视频开会顺畅，微调角度还能更快&quot; : &quot;✨ Feel: Smooth daily use; fine-tune angle for extra headroom&quot;)
+: x.sc &gt;= 52 ? (zh ? &quot;✨ 体感：浏览够用，但上传或视频容易抖动，建议继续找窗位&quot; : &quot;✨ Feel: Browsing OK, calls/uploads may stutter — try closer to a window&quot;)
+: (zh ? &quot;✨ 体感：偏慢或不稳定，请挪到窗边高处或先解决红色告警&quot; : &quot;✨ Feel: Slow/unstable — move near a window or fix red alerts&quot;);
+document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次稳定均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
+document.getElementById(&quot;wb-tech&quot;).innerHTML = zh
+? `&lt;b&gt;制式带宽：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz) — 车道越宽上限越高&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，决定上传防卡顿）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / BLER：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;}（双流翻倍）· 误块 ${x.bler ?? &quot;-&quot;}%（目标0%）&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
+: `&lt;b&gt;Carrier:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz) — wider = higher speed ceiling&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; drives upload headroom)&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / BLER:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} (2+ = parallel streams) · BLER ${x.bler ?? &quot;-&quot;}% (aim 0%)&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
 };
-let pciWin = [];
+let pciWin = [], sinrWin = [];
 const poll = async () =&gt; {
 try {
 const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(133), cgi(1015), cgi(1016)]);
 if (!net.success) throw new Error(&quot;Session expired&quot;);
 const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
-const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 20);
+const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 15);
+const caActive = (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
 const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
-const rank = num(is5g ? net.rank_5g : net.rank_4g), bler = num(is5g ? net.bler_5g : net.bler_4g);
-const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;);
-const band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
+const rsrqRaw = num(is5g ? net.RSRQ_5G : net.RSRQ), rsrq = (rsrqRaw !== null &amp;&amp; rsrqRaw &gt;= -43 &amp;&amp; rsrqRaw &lt;= 0) ? rsrqRaw : null, rank = num(is5g ? net.rank_5g : net.rank_4g);
+const bler = num(is5g ? net.bler_5g : net.bler_4g), pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;);
+const freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;), band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
 let strongCo = null;
 String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
 const p = e.split(&quot;,&quot;);
@@ -237,14 +266,28 @@ if (pci) pciWin.push([now, pci]);
 pciWin = pciWin.filter((x) =&gt; now - x[0] &lt;= 30000);
 let flips = 0;
 for (let i = 1; i &lt; pciWin.length; i++) if (pciWin[i][1] !== pciWin[i - 1][1]) flips++;
-let sc = (is5g ? (bw &gt;= 80 ? 17 : 13) : 8);
-if (rsrp !== null) sc += Math.max(0, Math.min(22, ((rsrp + 112) / 40) * 22));
-if (sinr !== null) sc += Math.max(0, Math.min(28, (sinr / 22) * 28));
-sc += 3 + (rank &gt;= 4 ? 10 : rank &gt;= 2 ? 8 : rank === 1 ? 2.5 : 5);
-sc += bler !== null ? Math.max(0, Math.min(7, (1 - bler / 10) * 7)) : 4;
-sc += gap !== null ? Math.max(0, Math.min(5, (gap / 12) * 5)) : 5;
-sc += Math.max(0, 5 - flips * 1.5);
-if (temp !== null &amp;&amp; temp &gt;= 82) sc -= (temp &gt;= 85 ? 6 : 3);
+if (sinr !== null) { sinrWin.push(sinr); if (sinrWin.length &gt; 15) sinrWin.shift(); }
+let sinrStd = 0;
+if (sinrWin.length &gt;= 3) {
+const avg = sinrWin.reduce((a, b) =&gt; a + b, 0) / sinrWin.length;
+sinrStd = Math.sqrt(sinrWin.reduce((a, b) =&gt; a + (b - avg) * (b - avg), 0) / sinrWin.length);
+}
+let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, bw)) / 100) + (mode.toUpperCase().includes(&quot;SA&quot;) ? 0.03 : 0))
+: Math.min(0.62, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(40, bw)) / 20));
+if (caActive) bwF = Math.min(1, bwF + 0.08);
+const rkF = rank === null ? 0.85 : rank &gt;= 4 ? 1.0 : rank === 2 ? 0.93 : rank === 1 ? 0.66 : 0.35;
+const blF = bler === null ? 0.96 : Math.max(0.30, 1 - (Math.max(0, bler) / 100) * 2.2);
+const capPts = 54 * bwF * (0.18 + 0.82 * shannonSinr(sinr)) * rkF * blF;
+const rsrpPts = 22 * rsrpNorm(rsrp);
+const rsrqPts = rsrq === null ? 3.8 : Math.max(0, Math.min(6, ((rsrq + 18) / 11) * 6));
+const domPts = gap === null ? 6.5 : Math.max(0, Math.min(8, ((gap + 2) / 14) * 8));
+const stabPts = Math.max(0, 10 - Math.min(6, flips * 2.5) - Math.min(4, Math.max(0, sinrStd - 1.2) * 0.9));
+let sc = capPts + rsrpPts + rsrqPts + domPts + stabPts - (temp !== null ? (temp &gt;= 85 ? 10 : temp &gt;= 82 ? 6 : temp &gt;= 78 ? 2 : 0) : 0);
+if (v6Blackhole) sc = Math.min(sc, 54);
+if (bler !== null &amp;&amp; bler &gt;= 10) sc = Math.min(sc, 48);
+if (sinr !== null &amp;&amp; sinr &lt;= 0) sc = Math.min(sc, 42);
+if (rsrp !== null &amp;&amp; rsrp &lt;= -108) sc = Math.min(sc, 40);
+if (temp !== null &amp;&amp; temp &gt;= 85) sc = Math.min(sc, 65);
 sc = Math.max(0, Math.min(100, Math.round(sc)));
 hist.push({ score: sc });
 if (hist.length &gt; 20) hist.shift();
@@ -287,11 +330,25 @@ const lastCsv = (v) =&gt; {
 const arr = String(v ?? &quot;&quot;).trim().split(&quot;,&quot;).map((x) =&gt; x.trim()).filter(Boolean);
 return arr.length ? parseFloat(arr[arr.length - 1]) : null;
 };
+const shannonSinr = (s) =&gt; {
+if (s === null) return 0.55;
+const c = Math.max(-8, Math.min(26, s));
+const se = Math.min(7.406, Math.log2(1 + Math.pow(10, c / 10)));
+return Math.max(0.05, Math.min(1, Math.pow(se / 7.406, 0.65)));
+};
+const rsrpNorm = (x) =&gt; {
+if (x === null) return 0.5;
+if (x &lt;= -115) return 0;
+if (x &gt;= -70) return 1;
+if (x &lt; -95) return 0.25 * ((x + 115) / 20);
+if (x &lt; -78) return 0.25 + 0.62 * ((x + 95) / 17);
+return 0.87 + 0.13 * ((x + 78) / 8);
+};
 let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
 let beepOn = false, audioCtx = null, timer = null;
 let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
-const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 65 ? &quot;#38bdf8&quot; : s &gt;= 50 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
+const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 68 ? &quot;#38bdf8&quot; : s &gt;= 52 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
 const beep = (sc) =&gt; {
 if (!beepOn) return;
 try {
@@ -311,26 +368,28 @@ root.style.cssText =
 &quot;position:fixed;inset:0;z-index:999999;background:#070c18;color:#f8fafc;overflow:auto;padding:12px;font-family:-apple-system,BlinkMacSystemFont,&#x27;PingFang SC&#x27;,&#x27;Microsoft YaHei&#x27;,sans-serif;line-height:1.45;&quot;;
 root.innerHTML = `
 &lt;div style=&quot;max-width:520px;margin:0 auto;&quot;&gt;
-&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;&quot;&gt;
+&lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;&quot;&gt;
 &lt;div style=&quot;font-size:17px;font-weight:900;&quot;&gt;wifi-booster &lt;span style=&quot;color:#38bdf8&quot; id=&quot;wb-sub&quot;&gt;FWA Score&lt;/span&gt;&lt;/div&gt;
 &lt;div style=&quot;display:flex;gap:6px;&quot;&gt;
 &lt;button id=&quot;wb-lang&quot; style=&quot;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;&quot;&gt;中文&lt;/button&gt;
 &lt;button id=&quot;wb-close&quot; style=&quot;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:5px 11px;font-size:12px;font-weight:700;&quot;&gt;Close&lt;/button&gt;
 &lt;/div&gt;
 &lt;/div&gt;
-&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:10px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
+&lt;div id=&quot;wb-guide&quot; style=&quot;font-size:11px;color:#94a3b8;background:#11192d;border:1px solid #253459;border-radius:10px;padding:8px 10px;margin-bottom:8px;&quot;&gt;&lt;/div&gt;
+&lt;div id=&quot;wb-verdict&quot; style=&quot;padding:13px;border-radius:14px;background:#11192d;border:2px solid #38bdf8;margin-bottom:8px;font-weight:800;font-size:15px;text-align:center;&quot;&gt;⏳ Stabilizing...&lt;/div&gt;
 &lt;div id=&quot;wb-warn&quot;&gt;&lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:16px;padding:14px;margin-bottom:10px;text-align:center;&quot;&gt;
 &lt;div id=&quot;wb-score&quot; style=&quot;font-size:64px;font-weight:900;line-height:1;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
-&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:4px;&quot;&gt;&lt;/div&gt;
-&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;&quot;&gt;
+&lt;div id=&quot;wb-qoe&quot; style=&quot;font-size:12px;color:#e2e8f0;background:#18233d;padding:7px 10px;border-radius:9px;margin-top:6px;&quot;&gt;--&lt;/div&gt;
+&lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:6px;&quot;&gt;&lt;/div&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
 &lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
 &lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
 &lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
-&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&lt;/div&gt;
+&lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score&lt;/div&gt;
 &lt;div id=&quot;wb-dirs&quot; style=&quot;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;&quot;&gt;&lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
@@ -338,8 +397,8 @@ root.innerHTML = `
 &lt;div id=&quot;wb-spots&quot; style=&quot;font-size:12px;color:#94a3b8;&quot;&gt;--&lt;/div&gt;
 &lt;/div&gt;
 &lt;details style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:10px 12px;&quot;&gt;
-&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 Technical Details (RF / Temp / IPv6)&lt;/summary&gt;
-&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;&quot;&gt;--&lt;/div&gt;
+&lt;summary id=&quot;wb-tech-lbl&quot; style=&quot;font-size:13px;font-weight:700;color:#94a3b8;cursor:pointer;&quot;&gt;🔬 What Metrics Mean &amp;amp; RF Details&lt;/summary&gt;
+&lt;div id=&quot;wb-tech&quot; style=&quot;font-size:12px;color:#cbd5e1;margin-top:8px;line-height:1.55;&quot;&gt;--&lt;/div&gt;
 &lt;/details&gt;
 &lt;/div&gt;`;
 document.body.appendChild(root);
@@ -348,11 +407,14 @@ const zh = lang === &quot;zh&quot;;
 document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; : &quot;中文&quot;;
 document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
 document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
+document.getElementById(&quot;wb-guide&quot;).innerHTML = zh
+? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 放窗边高处停稳 6 秒看分数 → ② 顺时针每转 45° 停 6 秒点下方朝向格找 👑 最高分 → ③ 点「📍 记录此位置」再换窗对比！&quot;
+: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place high near a window &amp;amp; wait 6s → ② Rotate 45° clockwise, wait 6s &amp;amp; tap angle buttons to find 👑 best angle → ③ Tap &#x27;📍 Save Spot&#x27; &amp;amp; compare rooms!&quot;;
 document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
 document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
 document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
 document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
-document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 查看底层参数（射频 / 温度 / IPv6）&quot; : &quot;🔬 Technical Details (RF / Temp / IPv6)&quot;;
+document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 指标白话解释与底层参数&quot; : &quot;🔬 What Metrics Mean &amp; Technical Details&quot;;
 renderDirs();
 renderSpots();
 if (lastSnap) drawSnap(lastSnap);
@@ -412,7 +474,7 @@ vEl.style.borderColor = &quot;#38bdf8&quot;;
 vEl.textContent = zh ? `⏳ 稳定采集中 (${hist.length}/3)... 请保持不动 4 秒` : `⏳ Hold still (${hist.length}/3)... stabilizing score`;
 } else if (x.v6Blackhole) {
 vEl.style.borderColor = &quot;#ef4444&quot;;
-vEl.textContent = zh ? &quot;🚨 发现 IPv6 黑洞 — 请在移动网络配置断开重连&quot; : &quot;🚨 IPv6 Blackhole — Reconnect mobile data in router&quot;;
+vEl.textContent = zh ? &quot;🚨 IPv6 黑洞封顶 (≤54) — 请在后台断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole Cap (≤54) — Reconnect mobile data&quot;;
 } else if (x.sm &gt;= topBest - 2 &amp;&amp; x.sm &gt;= 74) {
 vEl.style.borderColor = &quot;#22c55e&quot;;
 vEl.textContent = zh ? `🏆 当前就是目前最佳！（${x.sm} / 100 分）` : `🏆 BEST SPOT SO FAR! (Score ${x.sm}/100)`;
@@ -424,27 +486,37 @@ vEl.style.borderColor = &quot;#38bdf8&quot;;
 vEl.textContent = zh ? `🔎 当前 ${x.sm} 分（最高 ${topBest} 分）— 可继续挪窗或转 45°` : `🔎 Score ${x.sm}/100 (Best: ${topBest}) — Try another spot/angle`;
 }
 const warns = [];
-if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：WAN 仅 fe80::，请断开重连移动网络&quot; : &quot;🚨 IPv6 Blackhole: WAN is fe80:: only — reconnect mobile data&quot;);
-if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身温度 ${x.temp}°C 偏高，避免阳光直晒` : `🔥 Warm (${x.temp}°C) — avoid direct sunlight &amp; keep vents clear`);
-if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内小区跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} cell flips in 30s)`);
+if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：外网无全局 IPv6，打开网页会卡顿 1–4 秒（总分≤54）&quot; : &quot;🚨 IPv6 Blackhole: causes 1–4s page stalls (capped ≤54) — reconnect mobile data&quot;);
+if (x.bler !== null &amp;&amp; x.bler &gt;= 10) warns.push(zh ? `🚨 误块率过高 (${x.bler}%)：频繁丢包重传（总分≤48）` : `🚨 Severe BLER (${x.bler}%): heavy retransmissions (capped ≤48)`);
+if (x.sinr !== null &amp;&amp; x.sinr &lt;= 0) warns.push(zh ? `🚨 噪声压过信号 (SINR ${x.sinr} dB)：总分≤42` : `🚨 Noise exceeds signal (SINR ${x.sinr} dB): capped ≤42`);
+if (x.rsrp !== null &amp;&amp; x.rsrp &lt;= -108) warns.push(zh ? `🚨 信号濒临断线 (${x.rsrp} dBm)：总分≤40` : `🚨 Near-disconnect signal (${x.rsrp} dBm): capped ≤40`);
+if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身偏热 ${x.temp}°C，避开阳光直晒防止降速` : `🔥 Warm (${x.temp}°C) — keep shaded &amp; ventilated to prevent throttling`);
+if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内基站跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} flips in 30s)`);
 document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
 const se = document.getElementById(&quot;wb-score&quot;); se.textContent = x.sc; se.style.color = col(x.sc);
-document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 82 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 50 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
-document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
-document.getElementById(&quot;wb-tech&quot;).innerHTML =
-`${x.mode} ${x.band} (${x.bw}MHz) · PCI ${x.pci}&lt;br/&gt;RSRP: ${x.rsrp ?? &quot;-&quot;} dBm · SINR: ${x.sinr ?? &quot;-&quot;} dB · Rank: ${x.rank ?? &quot;-&quot;} · BLER: ${x.bler ?? &quot;-&quot;}%&lt;br/&gt;Co-Ch Gap: ${x.gap ?? &quot;-&quot;} dB · Temp: ${x.temp ?? &quot;-&quot;}°C · CPU: ${x.cpu ?? &quot;-&quot;}%`;
+document.getElementById(&quot;wb-grade&quot;).textContent = x.sc &gt;= 80 ? (zh ? &quot;极佳&quot; : &quot;Excellent&quot;) : x.sc &gt;= 68 ? (zh ? &quot;良好&quot; : &quot;Good&quot;) : x.sc &gt;= 52 ? (zh ? &quot;一般&quot; : &quot;Fair&quot;) : (zh ? &quot;较差&quot; : &quot;Weak&quot;);
+document.getElementById(&quot;wb-qoe&quot;).textContent = x.sc &gt;= 80
+? (zh ? &quot;✨ 体感：4K、视频会议、低延迟游戏与大文件上传都很稳&quot; : &quot;✨ Feel: Silky smooth for 4K, video calls, gaming &amp; uploads&quot;)
+: x.sc &gt;= 68 ? (zh ? &quot;✨ 体感：日常刷视频开会顺畅，微调角度还能更快&quot; : &quot;✨ Feel: Smooth daily use; fine-tune angle for extra headroom&quot;)
+: x.sc &gt;= 52 ? (zh ? &quot;✨ 体感：浏览够用，但上传或视频容易抖动，建议继续找窗位&quot; : &quot;✨ Feel: Browsing OK, calls/uploads may stutter — try closer to a window&quot;)
+: (zh ? &quot;✨ 体感：偏慢或不稳定，请挪到窗边高处或先解决红色告警&quot; : &quot;✨ Feel: Slow/unstable — move near a window or fix red alerts&quot;);
+document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次稳定均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
+document.getElementById(&quot;wb-tech&quot;).innerHTML = zh
+? `&lt;b&gt;制式带宽：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz) — 车道越宽上限越高&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，决定上传防卡顿）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / BLER：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;}（双流翻倍）· 误块 ${x.bler ?? &quot;-&quot;}%（目标0%）&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
+: `&lt;b&gt;Carrier:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz) — wider = higher speed ceiling&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; drives upload headroom)&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / BLER:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} (2+ = parallel streams) · BLER ${x.bler ?? &quot;-&quot;}% (aim 0%)&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
 };
-let pciWin = [];
+let pciWin = [], sinrWin = [];
 const poll = async () =&gt; {
 try {
 const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(133), cgi(1015), cgi(1016)]);
 if (!net.success) throw new Error(&quot;Session expired&quot;);
 const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
-const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 20);
+const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 15);
+const caActive = (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
 const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
-const rank = num(is5g ? net.rank_5g : net.rank_4g), bler = num(is5g ? net.bler_5g : net.bler_4g);
-const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;);
-const band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
+const rsrqRaw = num(is5g ? net.RSRQ_5G : net.RSRQ), rsrq = (rsrqRaw !== null &amp;&amp; rsrqRaw &gt;= -43 &amp;&amp; rsrqRaw &lt;= 0) ? rsrqRaw : null, rank = num(is5g ? net.rank_5g : net.rank_4g);
+const bler = num(is5g ? net.bler_5g : net.bler_4g), pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;);
+const freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;), band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
 let strongCo = null;
 String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
 const p = e.split(&quot;,&quot;);
@@ -462,14 +534,28 @@ if (pci) pciWin.push([now, pci]);
 pciWin = pciWin.filter((x) =&gt; now - x[0] &lt;= 30000);
 let flips = 0;
 for (let i = 1; i &lt; pciWin.length; i++) if (pciWin[i][1] !== pciWin[i - 1][1]) flips++;
-let sc = (is5g ? (bw &gt;= 80 ? 17 : 13) : 8);
-if (rsrp !== null) sc += Math.max(0, Math.min(22, ((rsrp + 112) / 40) * 22));
-if (sinr !== null) sc += Math.max(0, Math.min(28, (sinr / 22) * 28));
-sc += 3 + (rank &gt;= 4 ? 10 : rank &gt;= 2 ? 8 : rank === 1 ? 2.5 : 5);
-sc += bler !== null ? Math.max(0, Math.min(7, (1 - bler / 10) * 7)) : 4;
-sc += gap !== null ? Math.max(0, Math.min(5, (gap / 12) * 5)) : 5;
-sc += Math.max(0, 5 - flips * 1.5);
-if (temp !== null &amp;&amp; temp &gt;= 82) sc -= (temp &gt;= 85 ? 6 : 3);
+if (sinr !== null) { sinrWin.push(sinr); if (sinrWin.length &gt; 15) sinrWin.shift(); }
+let sinrStd = 0;
+if (sinrWin.length &gt;= 3) {
+const avg = sinrWin.reduce((a, b) =&gt; a + b, 0) / sinrWin.length;
+sinrStd = Math.sqrt(sinrWin.reduce((a, b) =&gt; a + (b - avg) * (b - avg), 0) / sinrWin.length);
+}
+let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, bw)) / 100) + (mode.toUpperCase().includes(&quot;SA&quot;) ? 0.03 : 0))
+: Math.min(0.62, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(40, bw)) / 20));
+if (caActive) bwF = Math.min(1, bwF + 0.08);
+const rkF = rank === null ? 0.85 : rank &gt;= 4 ? 1.0 : rank === 2 ? 0.93 : rank === 1 ? 0.66 : 0.35;
+const blF = bler === null ? 0.96 : Math.max(0.30, 1 - (Math.max(0, bler) / 100) * 2.2);
+const capPts = 54 * bwF * (0.18 + 0.82 * shannonSinr(sinr)) * rkF * blF;
+const rsrpPts = 22 * rsrpNorm(rsrp);
+const rsrqPts = rsrq === null ? 3.8 : Math.max(0, Math.min(6, ((rsrq + 18) / 11) * 6));
+const domPts = gap === null ? 6.5 : Math.max(0, Math.min(8, ((gap + 2) / 14) * 8));
+const stabPts = Math.max(0, 10 - Math.min(6, flips * 2.5) - Math.min(4, Math.max(0, sinrStd - 1.2) * 0.9));
+let sc = capPts + rsrpPts + rsrqPts + domPts + stabPts - (temp !== null ? (temp &gt;= 85 ? 10 : temp &gt;= 82 ? 6 : temp &gt;= 78 ? 2 : 0) : 0);
+if (v6Blackhole) sc = Math.min(sc, 54);
+if (bler !== null &amp;&amp; bler &gt;= 10) sc = Math.min(sc, 48);
+if (sinr !== null &amp;&amp; sinr &lt;= 0) sc = Math.min(sc, 42);
+if (rsrp !== null &amp;&amp; rsrp &lt;= -108) sc = Math.min(sc, 40);
+if (temp !== null &amp;&amp; temp &gt;= 85) sc = Math.min(sc, 65);
 sc = Math.max(0, Math.min(100, Math.round(sc)));
 hist.push({ score: sc });
 if (hist.length &gt; 20) hist.shift();
@@ -508,7 +594,7 @@ timer = setInterval(poll, 2000);
   <!-- Chinese -->
   <div id="sec-zh" class="hidden">
     <div class="card">
-      <div class="muted">零电脑、免装 App、无跨域限制：直接注入路由器后台 <code>http://192.168.8.1</code> 同源运行，支持 iPhone Safari 与 Android Chrome，把 12 项射频与散热指标浓缩为一个 <strong>0–100 直观分数</strong> + 360° 朝向罗盘！</div>
+      <div class="muted">零电脑、免装 App、无跨域限制：直接注入路由器后台 <code>http://192.168.8.1</code> 同源运行，支持 iPhone Safari 与 Android Chrome，采用 <strong>v2.1 香农物理容量 + 木桶短板硬封顶 0–100 分模型</strong>，内置 3 步操作引导、白话指标解释与 360° 朝向罗盘！</div>
     </div>
     <div class="card">
       <h2>方式一：iOS / Android 浏览器书签版（推荐 · 30 秒搞定）</h2>
