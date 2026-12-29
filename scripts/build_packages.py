@@ -30,7 +30,7 @@ def generate_mobile_guide_html() -> Path:
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>wifi-booster v2.1 · Mobile FWA Score Finder Setup (EN / 中文)</title>
+<title>wifi-booster v2.3 · Mobile FWA Score Finder Setup (EN / 中文)</title>
 <style>
   body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:16px; line-height:1.55; }}
   .wrap {{ max-width:680px; margin:0 auto; }}
@@ -156,7 +156,7 @@ def write_zip(zip_path: Path, file_map: list[tuple[Path, str]], text_files: list
 def build_all() -> tuple[Path, Path]:
     guide_path = generate_mobile_guide_html()
 
-    pc_readme = """wifi-booster v2.2 — PC Package (One-Click All-in-One · Default EN / 支持中文)
+    pc_readme = """wifi-booster v2.3 — PC Package (One-Click All-in-One · Default EN / 支持中文)
 ================================================================================
 
 [ONE-CLICK ALL-IN-ONE — Just Double-Click ONE File!]
@@ -169,10 +169,11 @@ What happens automatically after 1 double-click (zero script hunting!):
   [2/5] Safe PC Network Tuning (1 single UAC prompt: wireless driver tuning +
         60s disconnect auto-rollback watchdog + disable P2P upload + auto-open
         TCP 8765 firewall for mobile LAN access)
-  [3/5] Auto-detects 5G/4G CPE -> opens Visual FWA Signal Score Finder v2.2
-        (PC + Phone on same Wi-Fi, 0-100 Shannon+Cap score, 4-step guide,
-        360° compass, 5s 4-stream Speedtest + Bufferbloat grade) & prints best
-        free 2.4G/5G Wi-Fi channels
+  [3/5] Auto-detects 5G/4G CPE -> opens Visual FWA Signal Score Finder v2.3
+        (PC + Phone on same Wi-Fi, 0-100 Shannon+EN-DC+Cap score, 4-step guide,
+        360° compass, 10s DL+UL Proof + Under-Load RF Collapse watch,
+        Step-Back 6s body-free sample, Low-E Glass A/B test & Indoor Stop-Loss)
+        & prints best free 2.4G/5G Wi-Fi channels
   [4/5] Identical Sequential After-Baseline Re-Test
   [5/5] Auto-generates & opens Before vs After Visual HTML + Markdown Report!
 
@@ -184,7 +185,7 @@ Shortcuts inside the SAME single entry (during the 5-second countdown):
 GitHub: https://github.com/Choysang/wifi-booster
 """
 
-    mobile_readme = """wifi-booster v2.2 — Mobile Package (iOS & Android · Default EN / 中文切换)
+    mobile_readme = """wifi-booster v2.3 — Mobile Package (iOS & Android · Default EN / 中文切换)
 ================================================================================
 
 [Option 1: Zero-PC Browser Bookmarklet (iPhone Safari & Android Chrome)]
@@ -192,9 +193,9 @@ GitHub: https://github.com/Choysang/wifi-booster
 2. Tap "Copy Bookmarklet Code".
 3. Bookmark any page as "FWA Score", edit it, and replace its URL with the copied code.
 4. Connect to your 5G/4G CPE Wi-Fi and log in to http://192.168.8.1 as usual.
-5. Tap the "FWA Score" bookmark — instant full-screen v2.2 0-100 Score Finder,
-   3-step guide, plain-language metric explanations, 360° Orientation Compass,
-   Audio Beep, Thermal/IPv6 Blackhole hard-cap alerts & Spot Ranking!
+5. Tap the "FWA Score" bookmark — instant full-screen v2.3 0-100 Score Finder,
+   3-step guide, Step-Back 6s body-free sampler, Low-E Glass A/B test, EN-DC 4G
+   anchor & indoor stop-loss alerts, 360° Compass, Audio Beep & Spot Ranking!
    (Same-origin = Zero CORS, Zero PC needed, Zero password saved!)
 
 [Option 2: Android Termux Full Web Server (Includes 60s Chart & 5s 4-Stream Speedtest)]
@@ -210,10 +211,10 @@ GitHub: https://github.com/Choysang/wifi-booster
 """
 
     # Remove older versioned ZIPs so releases/ stays clean
-    for old_zip in list(RELEASES_DIR.glob("wifi-booster-*-v2.0.zip")) + list(RELEASES_DIR.glob("wifi-booster-*-v2.1.zip")):
+    for old_zip in list(RELEASES_DIR.glob("wifi-booster-*-v2.0.zip")) + list(RELEASES_DIR.glob("wifi-booster-*-v2.1.zip")) + list(RELEASES_DIR.glob("wifi-booster-*-v2.2.zip")):
         old_zip.unlink()
 
-    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.2.zip"
+    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.3.zip"
     pc_files = [
         (ROOT / "OneClick_WifiBooster.bat", "wifi-booster-PC/OneClick_WifiBooster.bat"),
         (ROOT / "OneClick_WifiBooster.sh", "wifi-booster-PC/OneClick_WifiBooster.sh"),
@@ -231,7 +232,7 @@ GitHub: https://github.com/Choysang/wifi-booster
     ]
     write_zip(pc_zip, pc_files, [("wifi-booster-PC/README.txt", pc_readme)])
 
-    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.2.zip"
+    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.3.zip"
     mobile_files = [
         (guide_path, "wifi-booster-Mobile/mobile-setup-guide.html"),
         (MOBILE_DIR / "fwa_mobile_hud.js", "wifi-booster-Mobile/fwa_mobile_hud.js"),

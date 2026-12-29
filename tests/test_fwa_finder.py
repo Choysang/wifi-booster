@@ -107,12 +107,39 @@ class TestFwaFinderV21(unittest.TestCase):
         self.assertIn("乒乓切换", joined_zh)
 
     def test_real_qoe_score_calibration(self) -> None:
-        fast = fwa_web_finder.compute_real_qoe_score(130.0, 26.0, 4.0, 0, loaded_delta_ms=15.0)
-        slow = fwa_web_finder.compute_real_qoe_score(12.0, 140.0, 35.0, 2, loaded_delta_ms=320.0)
-        self.assertGreaterEqual(fast["qoe_score"], 85)
+        fast = fwa_web_finder.compute_real_qoe_score(130.0, 26.0, 4.0, 0, loaded_delta_ms=15.0, ul_mbps=22.0, ul_loaded_delta_ms=35.0)
+        slow = fwa_web_finder.compute_real_qoe_score(12.0, 140.0, 35.0, 2, loaded_delta_ms=320.0, ul_mbps=2.0, ul_loaded_delta_ms=420.0)
+        collapsed = fwa_web_finder.compute_real_qoe_score(110.0, 28.0, 5.0, 0, loaded_delta_ms=20.0, ul_mbps=15.0, rf_collapsed=True)
+        self.assertGreaterEqual(fast["qoe_score"], 84)
         self.assertEqual(fast["bloat_grade"], "A")
+        self.assertEqual(fast["ul_bloat_grade"], "B")
         self.assertLess(slow["qoe_score"], 45)
-        self.assertEqual(slow["bloat_grade"], "D")
+        self.assertEqual(slow["ul_bloat_grade"], "F")
+        self.assertLessEqual(collapsed["qoe_score"], 58)
+        self.assertIn("Collapse", collapsed["verdict_en"])
+
+    def test_nsa_anchor_cap_and_indoor_stop_loss_and_rf_collapse(self) -> None:
+        nsa_weak = {
+            "mode": "5G(NSA)", "is_nsa": True, "bandwidth_mhz": 100, "ca_active": False,
+            "rsrp": -76, "rsrq": -9, "sinr": 16, "rank": 2, "bler": 0,
+            "anchor_rsrp": -108, "anchor_sinr": -2, "dominance_gap": 10, "temperature_c": 66.0, "ipv6_blackhole": False,
+        }
+        r_nsa = fwa_web_finder.compute_fwa_score(nsa_weak, 0, 0.5)
+        self.assertTrue(r_nsa["capped"])
+        self.assertLessEqual(r_nsa["score"], 58)
+
+        weak_indoor = {**nsa_weak, "is_nsa": False, "mode": "5G(SA)", "rsrp": -102, "sinr": 2, "anchor_rsrp": None, "anchor_sinr": None}
+        r_sl = fwa_web_finder.compute_fwa_score(weak_indoor, 0, 0.5)
+        self.assertTrue(r_sl["indoor_stop_loss"])
+        self.assertIn("Indoor Physical Limit", "\n".join(r_sl["warnings_en"]))
+
+        col, en_msg, zh_msg = fwa_web_finder._check_rf_collapse(
+            {"mode": "5G(SA)", "rank": 2, "sinr": 15, "bler": 0},
+            [{"mode": "5G(SA)", "rank": 1, "sinr": 8, "bler": 8}],
+        )
+        self.assertTrue(col)
+        self.assertIn("Rank 2→1", en_msg)
+        self.assertIn("SINR", zh_msg)
 
     def test_invalid_positive_rsrq_sanitized(self) -> None:
         m_pos = {

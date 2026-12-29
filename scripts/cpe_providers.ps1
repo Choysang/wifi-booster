@@ -1,4 +1,4 @@
-﻿# Multi-vendor 4G/5G CPE Provider Abstraction Layer (v2.1 - 12-Factor Telemetry)
+﻿# Multi-vendor 4G/5G CPE Provider Abstraction Layer (v2.3 - Full 18-Factor Telemetry)
 # - zlt   : Verified on real hardware (Tozed/ZLT X100M, /cgi-bin/http.cgi)
 # - zte   : Extensible community template (unverified on live hardware)
 # - huawei: Extensible community template (unverified on live hardware)
@@ -109,26 +109,39 @@ function Read-CpeMetrics($session) {
         $v6Blackhole = (-not [string]::IsNullOrWhiteSpace($v6Dns)) -and ([string]::IsNullOrWhiteSpace($wanV6) -or $wanV6.ToLower().StartsWith("fe80:"))
         $tempC = if ($tmpR.success) { Parse-LastCsvDouble $tmpR.graph_temperature } else { $null }
         $cpuPct = if ($cpuR.success) { Parse-LastCsvDouble $cpuR.graph_usage_rate } else { $null }
+        $caBwNum = Parse-CpeIntOrNull $net.ca_bandwidth
+        if ($null -eq $caBwNum) { $caBwNum = 0 }
         $caStateStr = [string]$net.ca_state
         $caCombStr = [string]$net.CA_COMBINATION
-        $caActive = ((-not [string]::IsNullOrWhiteSpace($caStateStr)) -and $caStateStr.Trim() -notin @("0", "-")) -or (-not [string]::IsNullOrWhiteSpace($caCombStr))
+        $caActive = ($caBwNum -gt 0) -or ((-not [string]::IsNullOrWhiteSpace($caStateStr)) -and $caStateStr.Trim() -notin @("0", "-")) -or (-not [string]::IsNullOrWhiteSpace($caCombStr))
+        $ancRsrp = if ($is5G) { Parse-CpeIntOrNull $net.RSRP } else { $null }
+        $ancSinr = if ($is5G) { Parse-CpeIntOrNull $net.SINR } else { $null }
+        $isNsa = ($mode -match "NSA") -or ($is5G -and ($null -ne $ancRsrp))
+        $enbVal = if ($is5G) { [string]$net.ENODEBID_5G } else { [string]$net.ENODEBID }
+        $dialSec = Parse-CpeIntOrNull $net.dial_time
 
         $rsrqParsed = Parse-CpeIntOrNull $rawRsrq
         if ($null -ne $rsrqParsed -and ($rsrqParsed -gt 0 -or $rsrqParsed -lt -43)) { $rsrqParsed = $null }
 
         return [PSCustomObject]@{
-            Operator      = $net.network_operator
-            Mode          = $mode
-            Band          = $bandVal
-            Bandwidth     = $bwVal
-            BandwidthMhz  = $bwNum
-            CaActive      = $caActive
-            PCI           = $pciVal
-            Freq          = $freq
-            RSRP          = Parse-CpeIntOrNull $rawRsrp
-            RSSI          = Parse-CpeIntOrNull $rawRssi
-            RSRQ          = $rsrqParsed
-            SINR          = Parse-CpeIntOrNull $rawSinr
+            Operator       = $net.network_operator
+            Mode           = $mode
+            IsNsa          = $isNsa
+            Band           = $bandVal
+            Bandwidth      = $bwVal
+            BandwidthMhz   = $bwNum
+            CaActive       = $caActive
+            CaBandwidthMhz = $caBwNum
+            EnodebId       = $enbVal
+            PCI            = $pciVal
+            Freq           = $freq
+            RSRP           = Parse-CpeIntOrNull $rawRsrp
+            RSSI           = Parse-CpeIntOrNull $rawRssi
+            RSRQ           = $rsrqParsed
+            SINR           = Parse-CpeIntOrNull $rawSinr
+            AnchorRSRP     = $ancRsrp
+            AnchorSINR     = $ancSinr
+            DialTimeSec    = $dialSec
             Rank          = Parse-CpeIntOrNull $rawRank
             BLER          = Parse-CpeIntOrNull $rawBler
             DlMcs         = $dlMcsVal
@@ -150,10 +163,13 @@ function Read-CpeMetrics($session) {
         $rawRsrq = if ($is5G) { $r.Z5g_rsrq } else { $r.lte_rsrq }
         $rawSinr = if ($is5G) { $r.Z5g_SINR } else { $r.lte_snr }
         $pciVal = if ($is5G) { $r.nr5g_pci } else { $r.lte_pci }
+        $zAncRsrp = if ($is5G) { Parse-CpeIntOrNull $r.lte_rsrp } else { $null }
+        $zAncSinr = if ($is5G) { Parse-CpeIntOrNull $r.lte_snr } else { $null }
+        $zIsNsa = $is5G -and ($null -ne $zAncRsrp)
         return [PSCustomObject]@{
-            Operator = "ZTE"; Mode = $r.network_type; Band = $r.nr5g_action_band; Bandwidth = "-"; BandwidthMhz = $null; CaActive = $false
+            Operator = "ZTE"; Mode = $r.network_type; IsNsa = $zIsNsa; Band = $r.nr5g_action_band; Bandwidth = "-"; BandwidthMhz = $null; CaActive = $false; CaBandwidthMhz = 0; EnodebId = ""
             PCI = $pciVal; Freq = "-"; RSRP = Parse-CpeIntOrNull $rawRsrp; RSSI = $null; RSRQ = Parse-CpeIntOrNull $rawRsrq
-            SINR = Parse-CpeIntOrNull $rawSinr; Rank = $null; BLER = $null; DlMcs = "-"; UlMcs = "-"; CQI = "-"
+            SINR = Parse-CpeIntOrNull $rawSinr; AnchorRSRP = $zAncRsrp; AnchorSINR = $zAncSinr; DialTimeSec = $null; Rank = $null; BLER = $null; DlMcs = "-"; UlMcs = "-"; CQI = "-"
             TemperatureC = $null; CpuPct = $null; WanV6 = ""; Ipv6Blackhole = $false; CpeHopMs = $null; Neighbors = @()
         }
     }

@@ -84,7 +84,7 @@ function Show-ChannelAdvice($beforePath) {
 $isAdmin = Test-IsAdmin
 if (-not $isAdmin -and -not $NoElevate -and -not $ElevatedAttempted -and -not $DryRun -and -not $FinderOnly) {
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "  wifi-booster v2.2 · 一键全自动懒人版 (One-Click All-in-One)" -ForegroundColor Cyan
+    Write-Host "  wifi-booster v2.3 · 一键全自动懒人版 (One-Click All-in-One)" -ForegroundColor Cyan
     Write-Host "==================================================================" -ForegroundColor Cyan
     Write-Host "  正在申请一次管理员权限（用于网卡低延迟调优 + 放行手机访问端口）..." -ForegroundColor Yellow
     Write-Host "  请在 UAC 弹窗点【是】；若点【否】也将自动以普通权限继续运行。" -ForegroundColor DarkGray
@@ -109,7 +109,7 @@ $py = Find-PythonCmd
 $modeLabel = if ($isAdmin) { "管理员完整模式 (含电脑自动调优)" } else { "标准模式 (免提权只读诊断 + 寻位)" }
 
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "  wifi-booster v2.2 · One-Click All-in-One (一键全自动懒人版)" -ForegroundColor Cyan
+Write-Host "  wifi-booster v2.3 · One-Click All-in-One (一键全自动懒人版)" -ForegroundColor Cyan
 Write-Host ("  当前权限: " + $modeLabel + " | 网关: " + $gwIp) -ForegroundColor DarkGray
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "  一个入口直接全量串联以下 5 步：" -ForegroundColor White

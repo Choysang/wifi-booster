@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>wifi-booster v2.1 · FWA Signal Score Finder</title>
+<title>wifi-booster v2.3 · FWA Signal Score Finder</title>
 <style>
   :root {
     --bg: #070c18; --card: #11192d; --card2: #18233d; --border: #253459;
@@ -83,6 +83,10 @@
   .lamp .desc { color: var(--muted); font-size: 11px; line-height: 1.4; }
   .formula-box { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; margin-top: 10px; }
   .chart-box { width: 100%; height: 110px; background: #0b1222; border-radius: 10px; border: 1px solid var(--border); padding: 6px; margin-top: 10px; }
+  .tool-panel { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; margin-top: 10px; width: 100%; text-align: left; font-size: 13px; }
+  .chk-list { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; }
+  .chk-item { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #cbd5e1; background: var(--card2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; cursor: pointer; }
+  .chk-item input { width: auto; margin-top: 2px; accent-color: var(--green); }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -153,8 +157,8 @@
         <span data-i18n="gs3d">Tap "Save Spot", try 2–3 windows/rooms; the table ranks them automatically by score.</span>
       </div>
       <div class="gstep" id="gs4">
-        <b data-i18n="gs4t">Step 4 · 5s Real-Speed Proof</b>
-        <span data-i18n="gs4d">At your #1 spot, tap "5s Speed Check" to verify real Mbps/ping, then check Wi-Fi at your desk.</span>
+        <b data-i18n="gs4t">Step 4 · 10s DL+UL Proof</b>
+        <span data-i18n="gs4d">At #1 spot, run '10s DL+UL Proof' (checks real DL/UL, Bufferbloat &amp; under-load RF collapse).</span>
       </div>
     </div>
 
@@ -189,8 +193,21 @@
         <div class="btn-row">
           <button class="btn green" onclick="bookmarkSpot()" id="markBtn">📍 Save Spot</button>
           <button class="btn secondary" id="beepBtn" onclick="toggleBeep()">🔇 Beep: Off</button>
-          <button class="btn amber" id="spotTestBtn" onclick="runSpotTest()">⚡ 5s Speed Check</button>
+          <button class="btn amber" id="spotTestBtn" onclick="runSpotTest()">⚡ 10s DL+UL Proof</button>
+          <button class="btn secondary" id="stepBackBtn" onclick="runStepBackSample()">🚶 Step-Back 6s</button>
+          <button class="btn secondary" id="glassBtn" onclick="toggleGlassPanel()">🪟 Low-E Glass Test</button>
           <button class="btn secondary" onclick="doLogout()" data-i18n="btnDisconnect">Disconnect</button>
+        </div>
+        <div id="stepBackOut" class="tool-panel hidden"></div>
+        <div id="glassPanel" class="tool-panel hidden">
+          <div style="font-weight:800;margin-bottom:4px;" data-i18n="glassTitle">🪟 Low-E Metallic Glass A/B Test (Detects 10–30 dB Window Attenuation)</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;" data-i18n="glassDesc">Energy-saving Low-E glass contains microscopic metal coating that blocks 5G. Compare closed vs open window at the exact same spot:</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <button class="btn secondary" style="padding:7px 12px;font-size:12px;" onclick="captureGlass('closed')" id="glassClosedBtn">1. Capture Window CLOSED</button>
+            <button class="btn" style="padding:7px 12px;font-size:12px;" onclick="captureGlass('open')" id="glassOpenBtn">2. Capture Window OPEN</button>
+            <button class="btn secondary" style="padding:7px 10px;font-size:12px;" onclick="resetGlass()" data-i18n="btnClearCompass">Reset</button>
+          </div>
+          <div id="glassResult" style="font-size:12px;color:var(--cyan);">--</div>
         </div>
       </div>
     </div>
@@ -229,16 +246,22 @@
             <tr>
               <th data-i18n="thRank">Rank</th>
               <th data-i18n="thSpot">Spot / Angle</th>
+              <th data-i18n="thTower">Tower (gNB/PCI · Time)</th>
               <th data-i18n="thScore">RF Score</th>
-              <th data-i18n="thSpeed">5s Real QoE / Speed</th>
+              <th data-i18n="thSpeed">10s Real QoE (DL/UL)</th>
               <th data-i18n="thTemp">Temp</th>
             </tr>
           </thead>
           <tbody id="spotsBody"></tbody>
         </table>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin-top:8px;" data-i18n="wifiBackhaulTip">
-        💡 Final check: After placing the router at #1, sit at your actual desk and verify 5 GHz Wi-Fi strength (≥ -62 dBm). If thick walls block Wi-Fi, connect a LAN cable to an indoor AP.
+      <div class="chk-list" id="proChecklist">
+        <div style="font-size:12px;font-weight:800;color:var(--cyan);" data-i18n="chkTitle">✅ Final Field-Physics Verification Checklist (Before Fixing Router in Place):</div>
+        <label class="chk-item"><input type="checkbox"/> <span data-i18n="chk1">Router placed strictly upright (vertical) — preserves ±45° MIMO polarization alignment.</span></label>
+        <label class="chk-item"><input type="checkbox"/> <span data-i18n="chk2">Tested ±5–10 cm micro-shift along the sill (avoids 3.5 GHz λ/2 ≈ 4.3 cm standing-wave nulls) &amp; kept ≥15 cm from metal frames.</span></label>
+        <label class="chk-item"><input type="checkbox"/> <span data-i18n="chk3">Kept ≥50 cm away from water/fish tanks, microwaves, fridges, USB 3.0 drives &amp; metal shelves.</span></label>
+        <label class="chk-item"><input type="checkbox"/> <span data-i18n="chk4">Re-verified in real daily state (window closed, curtains drawn, doors closed, stepped back 1.5m) with ≥8–10 dB rain fade margin.</span></label>
+        <label class="chk-item"><input type="checkbox"/> <span data-i18n="chk5">Verified 5 GHz Wi-Fi signal at desk (≥ -62 dBm) &amp; checked that daytime direct sun will not overheat the windowsill.</span></label>
       </div>
     </div>
 
@@ -285,13 +308,27 @@ const I18N = {
     gs2d: "Rotate 45° clockwise, wait 6s, tap each compass slice to find the 👑 best angle.",
     gs3t: "Step 3 · Save & Compare",
     gs3d: "Tap 'Save Spot' and test 2–3 windows/rooms; the table ranks them by score.",
-    gs4t: "Step 4 · 5s Real Proof",
-    gs4d: "At #1 spot, tap '5s Speed Check' to confirm real Mbps/ping & check desk Wi-Fi.",
+    gs4t: "Step 4 · 10s DL+UL Proof",
+    gs4d: "At #1 spot, run '10s DL+UL Proof' (checks real DL/UL, Bufferbloat & under-load RF collapse).",
     saveSpot: "📍 Save Spot",
     beepOn: "🔊 Beep: On",
     beepOff: "🔇 Beep: Off",
-    speedBtn: "⚡ 5s Speed Check",
-    speedRunning: "⏳ Testing (6s)...",
+    speedBtn: "⚡ 10s DL+UL Proof",
+    speedRunning: "⏳ DL+UL Stress (11s)...",
+    stepBackBtn: "🚶 Step-Back 6s",
+    stepBackRunning: (s) => `🚶 Step back 1.5m (${s}s)...`,
+    glassBtn: "🪟 Low-E Glass Test",
+    glassTitle: "🪟 Low-E Metallic Glass A/B Test (Detects 10–30 dB Window Attenuation)",
+    glassDesc: "Modern energy-saving glass has metallic coatings that block 5G. Test the exact same spot CLOSED vs OPEN:",
+    glassClosedBtn: "1. Capture Window CLOSED",
+    glassOpenBtn: "2. Capture Window OPEN",
+    thTower: "Tower (gNB/PCI · Time)",
+    chkTitle: "✅ Final Field-Physics Verification Checklist (Before Fixing Router in Place):",
+    chk1: "Router placed strictly upright (vertical) — preserves ±45° MIMO polarization alignment.",
+    chk2: "Tested ±5–10 cm micro-shift along sill (avoids 3.5 GHz λ/2 ≈ 4.3 cm standing-wave nulls) & kept ≥15 cm from metal frames.",
+    chk3: "Kept ≥50 cm away from water/fish tanks, microwaves, fridges, USB 3.0 drives & metal shelves.",
+    chk4: "Re-verified in daily living state (window closed, curtains drawn, doors closed, nobody beside router) with ≥8–10 dB rain fade margin.",
+    chk5: "Verified 5 GHz Wi-Fi signal at your actual desk (≥ -62 dBm) & checked daytime direct-sunlight heat risk.",
     compassTitle: "🧭 360° Orientation Score Compass",
     compassHint: "Built-in router antennas are directional. Rotate 45° clockwise, wait 6s, and tap the matching slice. Pick the greenest 👑 slice!",
     btnClearCompass: "Reset",
@@ -301,7 +338,7 @@ const I18N = {
     lbSub: "Compare 2–3 windows/rooms side by side. If RF score is 80+ yet 5s Speed is slow, the tower is congested (try facing another direction).",
     btnExport: "Copy Table",
     btnClear: "Clear",
-    thRank: "Rank", thSpot: "Spot / Angle", thScore: "RF Score", thSpeed: "5s Real QoE / Speed", thTemp: "Temp",
+    thRank: "Rank", thSpot: "Spot / Angle", thScore: "RF Score", thSpeed: "10s Real QoE (DL/UL)", thTemp: "Temp",
     noSpots: "Hold still 6s at a window, then tap '📍 Save Spot' to rank locations automatically.",
     wifiBackhaulTip: "💡 Final check: Sit at your desk and check 5 GHz Wi-Fi signal (aim for ≥ -62 dBm) so indoor walls don't bottleneck your 5G speed.",
     techSummary: "🔬 What Does Each Metric Mean? & How the 0–100 Score Is Calculated (12 Factors)",
@@ -332,9 +369,11 @@ const I18N = {
     winnerLine: (s) => `🏆 <strong>Recommended Winner: ${s.name}</strong> — RF Score <strong>${s.score}/100</strong>` + (s.qoeScore != null ? ` · Real QoE <strong>${s.qoeScore}/100</strong>` : "") + (s.temp != null && s.temp >= 75 ? ` (⚠️ ${s.temp}°C: shade from direct sun)` : " (Ready to fix in place!)"),
     speedOut: (s, rfSc) => {
       let extra = "";
-      if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ Signal is strong but real speed is low: likely cell-tower congestion or plan cap!";
-      const bloatStr = s.loaded_ping_avg_ms != null ? ` · Loaded Ping ${s.loaded_ping_avg_ms} ms (Bufferbloat ${s.bloat_grade || '-'})` : "";
-      return `⚡ 5s 4-Stream Proof: Real QoE ${s.qoe_score ?? '-'}/100 (${s.verdict_en}) · Steady DL ${s.dl_mbps ?? '-'} Mbps · Idle Ping ${s.ping_avg_ms ?? '-'} ms${bloatStr} (jitter ${s.ping_jitter_ms ?? '-'} ms, loss ${s.ping_loss}/6)${extra}`;
+      if (s.rf_collapsed) extra += ` — 🚨 UNDER-LOAD RF COLLAPSE (${s.rf_collapse_en})! Looks OK idle but collapses under real traffic.`;
+      else if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra += " — ⚠️ Strong RF but slow speed: likely peak-hour tower congestion (try another window/tower ID)!";
+      const dlB = s.loaded_ping_avg_ms != null ? `DL ${s.loaded_ping_avg_ms}ms (${s.bloat_grade})` : "-";
+      const ulB = s.ul_loaded_ping_avg_ms != null ? `UL ${s.ul_loaded_ping_avg_ms}ms (${s.ul_bloat_grade})` : "-";
+      return `⚡ 10s Bidirectional Proof: Real QoE ${s.qoe_score ?? '-'}/100 (${s.verdict_en}) · DL ${s.dl_mbps ?? '-'} Mbps / UL ${s.ul_mbps ?? '-'} Mbps · Idle Ping ${s.ping_avg_ms ?? '-'}ms · Loaded [${dlB} | ${ulB}]${extra}`;
     },
     v6Ok: "IPv6 OK", v6Bad: "🚨 IPv6 Blackhole", v6Off: "No IPv6",
     tempLbl: (t) => `Temp ${t}°C`,
@@ -365,13 +404,27 @@ const I18N = {
     gs2d: "顺时针每转 45° 停 6 秒点对应扇区，找出分数最高带 👑 的最佳朝向。",
     gs3t: "第 3 步 · 记点位比房间",
     gs3d: "点「记录位置」，换 2–3 个窗位重复对比，系统自动按分数排第 1 名。",
-    gs4t: "第 4 步 · 5秒真机验速",
-    gs4d: "在冠军位置点「5秒快测」核实真实网速/延迟，再回办公桌复核 Wi-Fi。",
+    gs4t: "第 4 步 · 10秒双向验速",
+    gs4d: "在冠军位跑「10秒双向验速」，核实真实下/上行、Bufferbloat 与满载瞬间是否掉流。",
     saveSpot: "📍 记录此位置",
     beepOn: "🔊 听声: 开",
     beepOff: "🔇 听声: 关",
-    speedBtn: "⚡ 5秒快测",
-    speedRunning: "⏳ 测速中 (6秒)...",
+    speedBtn: "⚡ 10秒双向验速",
+    speedRunning: "⏳ 下+上行压测中(11s)...",
+    stepBackBtn: "🚶 退后1.5米采样",
+    stepBackRunning: (s) => `🚶 请放下并退后1.5米 (${s}s)...`,
+    glassBtn: "🪟 玻璃衰减测试",
+    glassTitle: "🪟 Low-E 镀膜玻璃 10 秒 A/B 对照测试（专查 10–30 dB 玻璃隐形衰减）",
+    glassDesc: "现代双层节能玻璃含金属氧化膜，有时比墙更挡 5G。在同一窗位分别测关窗与开窗：",
+    glassClosedBtn: "1. 记录【关窗】信号",
+    glassOpenBtn: "2. 记录【开窗】信号",
+    thTower: "物理基站 / 时段",
+    chkTitle: "✅ 最终定案前 5 项物理核验清单（避免“测时好、用时差”）：",
+    chk1: "保持机身竖直正放（切勿横躺或斜靠，避免破坏 ±45° MIMO 双极化隔离）。",
+    chk2: "在最佳窗台左右/前后微移 5–10 cm 找最高分（躲开 3.5 GHz 半波长 ≈4.3 cm 驻波波谷），并离金属窗框 ≥15 cm。",
+    chk3: "远离鱼缸/大桶水（水强吸收 5G）、微波炉、冰箱、USB 3.0 硬盘及金属置物架 ≥50 cm。",
+    chk4: "在日常真实状态（关窗、拉上遮光帘、关房门、人退后 1.5 米）复核一次，且晴天尽量保留 ≥8–10 dB 抗雨衰余量。",
+    chk5: "回平时办公/游戏位置确认 5GHz Wi-Fi ≥ -62 dBm，并留意该窗台白天是否会被太阳斜晒过热。",
     compassTitle: "🧭 360° 朝向分数罗盘",
     compassHint: "路由器内置天线有方向性：在当前窗位顺时针每转 45° 停 6 秒点对应扇区，选最绿带 👑 分数最高的朝向！",
     btnClearCompass: "重置",
@@ -381,7 +434,7 @@ const I18N = {
     lbSub: "对比 2–3 个窗位/房间。若射频分 80+ 但 5 秒实测下载慢，说明当前基站忙时拥堵，可换另一朝向窗户。",
     btnExport: "复制表格",
     btnClear: "清空",
-    thRank: "排名", thSpot: "位置 / 朝向", thScore: "射频分", thSpeed: "5秒实测体感 / 速率", thTemp: "温度",
+    thRank: "排名", thSpot: "位置 / 朝向", thScore: "射频分", thSpeed: "10秒实测体感 (下/上行)", thTemp: "温度",
     noSpots: "在窗边停稳 6 秒后点「📍 记录此位置」，系统按分数自动为您排第 1 名。",
     wifiBackhaulTip: "💡 最后一步别漏：固定在冠军窗位后，回到你平时坐着办公/玩游戏的位置看一眼 5GHz Wi-Fi 信号（建议 ≥ -62 dBm），避免隔墙拖慢 5G。",
     techSummary: "🔬 每个指标代表什么？0–100 分是怎么算出来的？（12 项全白话解释）",
@@ -412,9 +465,11 @@ const I18N = {
     winnerLine: (s) => `🏆 <strong>最终推荐摆放：${s.name}</strong> — 射频分 <strong>${s.score}/100</strong>` + (s.qoeScore != null ? ` · 实测体感 <strong>${s.qoeScore}/100</strong>` : "") + (s.temp != null && s.temp >= 75 ? `（⚠️ ${s.temp}°C 偏热，注意避晒垫高进风）` : "（散热正常，可以直接固定！）"),
     speedOut: (s, rfSc) => {
       let extra = "";
-      if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ 信号很好但实测偏慢：很可能是当前基站晚高峰拥堵或套餐限速！";
-      const bloatStr = s.loaded_ping_avg_ms != null ? ` · 满载延迟 ${s.loaded_ping_avg_ms} ms (Bufferbloat ${s.bloat_grade || '-'})` : "";
-      return `⚡ 5 秒 4 线程真机验速（去前1.2秒慢启动）：真实体感 ${s.qoe_score ?? '-'}/100（${s.verdict_zh}）· 稳态下载 ${s.dl_mbps ?? '-'} Mbps · 空载延迟 ${s.ping_avg_ms ?? '-'} ms${bloatStr}（抖动 ${s.ping_jitter_ms ?? '-'} ms，丢包 ${s.ping_loss}/6）${extra}`;
+      if (s.rf_collapsed) extra += ` — 🚨 满载瞬间射频掉级（${s.rf_collapse_zh}）！该点位空载漂亮但一跑流量就崩。`;
+      else if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra += " — ⚠️ 射频很高但实测偏慢：大概率是当前基站晚高峰拥堵，可换不同朝向窗户连另一座物理基站！";
+      const dlB = s.loaded_ping_avg_ms != null ? `下行满载 ${s.loaded_ping_avg_ms}ms (${s.bloat_grade}级)` : "-";
+      const ulB = s.ul_loaded_ping_avg_ms != null ? `上行满载 ${s.ul_loaded_ping_avg_ms}ms (${s.ul_bloat_grade}级)` : "-";
+      return `⚡ 10 秒双向压测：真实体感 ${s.qoe_score ?? '-'}/100（${s.verdict_zh}）· 下载 ${s.dl_mbps ?? '-'} Mbps / 上传 ${s.ul_mbps ?? '-'} Mbps · 空载延迟 ${s.ping_avg_ms ?? '-'}ms · [${dlB} | ${ulB}]${extra}`;
     },
     v6Ok: "IPv6 正常", v6Bad: "🚨 IPv6 黑洞", v6Off: "无 IPv6",
     tempLbl: (t) => `温度 ${t}°C`,
@@ -439,7 +494,9 @@ const state = {
   spots: [],
   lastSpotSpeed: null,
   lanUrl: "",
-  lastData: null
+  lastData: null,
+  glassClosed: null,
+  glassOpen: null
 };
 
 function t(key, ...args) {
@@ -455,6 +512,11 @@ function applyStaticI18n() {
   document.getElementById("markBtn").textContent = t("saveSpot");
   document.getElementById("beepBtn").textContent = state.beep ? t("beepOn") : t("beepOff");
   document.getElementById("spotTestBtn").textContent = t("speedBtn");
+  document.getElementById("stepBackBtn").textContent = t("stepBackBtn");
+  document.getElementById("glassBtn").textContent = t("glassBtn");
+  document.getElementById("glassClosedBtn").textContent = t("glassClosedBtn");
+  document.getElementById("glassOpenBtn").textContent = t("glassOpenBtn");
+  renderGlassResult();
   if (state.lanUrl) document.getElementById("lanText").textContent = t("lanPrefix") + state.lanUrl;
   renderCompass();
   renderSpots();
@@ -738,7 +800,7 @@ function renderMetrics(d, isRedraw) {
   // Technical Details + Plain-Language Glossary
   if (d.breakdown) document.getElementById("formulaBox").innerHTML = t("formulaHtml", d.breakdown);
   document.getElementById("modeLine").textContent =
-    `${d.operator || ''} · ${d.mode || '-'} · Band ${d.band || '-'} (${d.bandwidth_mhz ? d.bandwidth_mhz + ' MHz' : '-'}) · PCI ${d.pci || '-'} · ARFCN ${d.freq || '-'}`;
+    `${d.operator || ''} · ${d.mode || '-'} · Band ${d.band || '-'} (${d.bandwidth_mhz ? d.bandwidth_mhz + ' MHz' : '-'}${d.ca_bandwidth_mhz ? ' +CA ' + d.ca_bandwidth_mhz + 'MHz' : ''}) · gNB ${d.enodeb_id || '-'} / PCI ${d.pci || '-'}${d.is_nsa ? ' · 4G Anchor ' + (d.anchor_band || 'LTE') + ' (' + (d.anchor_rsrp ?? '-') + ' dBm)' : ''}`;
 
   const is5G = String(d.mode || "").toUpperCase().includes("5G");
   const lamps = [
@@ -751,7 +813,7 @@ function renderMetrics(d, isRedraw) {
     {
       name: isZh ? "2. RSRP 信号强度（决定穿透与上传余量）" : "2. RSRP Signal Power (Coverage & Upload)",
       cls: d.rsrp >= -80 ? "ok" : (d.rsrp >= -90 ? "warn" : "bad"),
-      val: `${d.rsrp ?? '-'} dBm (${isZh ? '目标 > -80' : 'aim > -80'})`,
+      val: `${d.rsrp ?? '-'} dBm (${isZh ? '目标 > -80 · 雨衰余量 ' : 'aim > -80 · fade margin '}${d.fade_margin_db != null ? (d.fade_margin_db >= 0 ? '+' : '') + d.fade_margin_db + 'dB' : '-'})`,
       desc: isZh ? "基站传到路由器的音量大小（越接近 0 越强）；太弱（<-90）会导致上传慢、延迟暴涨。" : "How loud the cell tower reaches your router (closer to 0 is stronger); weak RSRP starves upload."
     },
     {
@@ -775,7 +837,7 @@ function renderMetrics(d, isRedraw) {
     {
       name: isZh ? "6. BLER 误块率与调制（是否频繁重传卡顿）" : "6. BLER Error Rate & CQI (Retransmissions)",
       cls: (d.bler ?? 0) <= 1 ? "ok" : ((d.bler ?? 0) <= 4 ? "warn" : "bad"),
-      val: `BLER ${d.bler ?? '-'}% · CQI ${d.cqi ?? '-'}`,
+      val: `BLER ${d.bler ?? '-'}% · CQI ${d.cqi ?? '-'} · UL_MCS ${d.ul_mcs ?? '-'}`,
       desc: isZh ? "数据包出错要重发的比例：理想 0–1%；超过 5–10% 会明显造成游戏瞬卡和视频花屏。" : "% of radio blocks needing resend: aim for 0–1%; ≥5–10% causes visible lag spikes & freezes."
     },
     {
@@ -858,12 +920,13 @@ async function runSpotTest() {
       state.lastSpotSpeed = r.data;
       const rfSc = getSmoothScore() ?? 0;
       out.textContent = t("speedOut", r.data, rfSc);
-      out.className = (rfSc >= 78 && r.data.dl_mbps != null && r.data.dl_mbps < 30) ? "alert amber" : "alert green";
+      out.className = (r.data.rf_collapsed) ? "alert red" : ((rfSc >= 78 && r.data.dl_mbps != null && r.data.dl_mbps < 30) ? "alert amber" : "alert green");
       out.classList.remove("hidden");
+      const speedLabel = `QoE ${r.data.qoe_score ?? '-'} (${r.data.dl_mbps ?? '-'}↓ / ${r.data.ul_mbps ?? '-'}↑M · ${r.data.ul_bloat_grade || r.data.bloat_grade || '-'})`;
       const matchSpot = state.spots.find(s => s.qoeScore == null && Math.abs(s.score - rfSc) <= 5);
       if (matchSpot) {
         matchSpot.qoeScore = r.data.qoe_score;
-        matchSpot.speed = `QoE ${r.data.qoe_score ?? '-'} (${r.data.dl_mbps ?? '-'}M / ${r.data.ping_avg_ms ?? '-'}ms)`;
+        matchSpot.speed = speedLabel;
         renderSpots();
       }
       updateGuideSteps();
@@ -878,6 +941,89 @@ async function runSpotTest() {
   }
 }
 
+function runStepBackSample() {
+  const btn = document.getElementById("stepBackBtn"), out = document.getElementById("stepBackOut");
+  btn.disabled = true;
+  out.classList.remove("hidden");
+  const isZh = state.lang === "zh";
+  let left = 4;
+  btn.textContent = t("stepBackRunning", left);
+  out.innerHTML = isZh ? `🚶 <b>正在防人体遮挡倒计时（${left}秒）</b>：请放下路由器并退后 1.5 米站立，倒计时结束后自动采集 3 次纯净均分...` : `🚶 <b>Step-back countdown (${left}s)</b>: Put router down and step 1.5m away; 3 clean body-free readings will be averaged...`;
+  const iv = setInterval(() => {
+    left--;
+    if (left > 0) {
+      btn.textContent = t("stepBackRunning", left);
+      out.innerHTML = isZh ? `🚶 <b>正在防人体遮挡倒计时（${left}秒）</b>：请保持退后 1.5 米不动...` : `🚶 <b>Step-back countdown (${left}s)</b>: Stay 1.5m away from the router...`;
+    } else {
+      clearInterval(iv);
+      const startLen = state.history.length;
+      out.innerHTML = isZh ? "⏳ 正在无遮挡纯净采样（约 6 秒）..." : "⏳ Capturing 3 clean body-free samples (~6s)...";
+      setTimeout(() => {
+        const samples = state.history.slice(Math.max(0, state.history.length - 3));
+        const avgSc = samples.length ? Math.round(samples.reduce((a, x) => a + x.score, 0) / samples.length) : "--";
+        const avgRsrp = samples.length && samples[0].rsrp != null ? Math.round(samples.reduce((a, x) => a + (x.rsrp || 0), 0) / samples.length) : "--";
+        const avgSinr = samples.length && samples[0].sinr != null ? Math.round(samples.reduce((a, x) => a + (x.sinr || 0), 0) / samples.length) : "--";
+        playBeep(typeof avgSc === "number" ? avgSc : 80);
+        out.innerHTML = isZh
+          ? `✅ <b>免人体遮挡纯净采样完成</b>：真实分数 <strong style="color:${colorForScore(avgSc)};font-size:16px;">${avgSc}/100</strong>（RSRP ${avgRsrp} dBm · SINR ${avgSinr} dB）— 可直接点「📍 记录此位置」或点罗盘扇区！`
+          : `✅ <b>Clean Body-Free Sample Ready</b>: True Score <strong style="color:${colorForScore(avgSc)};font-size:16px;">${avgSc}/100</strong> (RSRP ${avgRsrp} dBm · SINR ${avgSinr} dB) — tap '📍 Save Spot' or a compass slice!`;
+        btn.disabled = false;
+        btn.textContent = t("stepBackBtn");
+      }, 6200);
+    }
+  }, 1000);
+}
+
+function toggleGlassPanel() {
+  document.getElementById("glassPanel").classList.toggle("hidden");
+  renderGlassResult();
+}
+
+function captureGlass(which) {
+  if (!state.lastData) return;
+  const sm = getSmoothScore() ?? state.lastData.score;
+  const snap = { rsrp: state.lastData.rsrp, sinr: state.lastData.sinr, score: sm };
+  if (which === "closed") state.glassClosed = snap;
+  else state.glassOpen = snap;
+  renderGlassResult();
+}
+
+function resetGlass() {
+  state.glassClosed = null;
+  state.glassOpen = null;
+  renderGlassResult();
+}
+
+function renderGlassResult() {
+  const el = document.getElementById("glassResult");
+  if (!el) return;
+  const isZh = state.lang === "zh";
+  const c = state.glassClosed, o = state.glassOpen;
+  if (!c && !o) {
+    el.textContent = isZh ? "请先关窗停稳 6 秒点「1. 记录关窗」，再开窗同位置停稳 6 秒点「2. 记录开窗」。" : "First capture with window CLOSED (wait 6s), then open the window at the same spot and capture OPEN.";
+    return;
+  }
+  if (c && !o) {
+    el.textContent = isZh ? `已记录关窗：RSRP ${c.rsrp ?? '-'} dBm · ${c.score} 分。现在请打开窗户，保持路由器原位停稳 6 秒后点「2. 记录开窗」。` : `Closed captured: RSRP ${c.rsrp ?? '-'} dBm · Score ${c.score}. Now open the window (keep router in place), wait 6s, and tap '2. Capture OPEN'.`;
+    return;
+  }
+  if (!c && o) {
+    el.textContent = isZh ? `已记录开窗：RSRP ${o.rsrp ?? '-'} dBm · ${o.score} 分。请关窗停稳 6 秒点「1. 记录关窗」完成对比。` : `Open captured: RSRP ${o.rsrp ?? '-'} dBm · Score ${o.score}. Now close the window, wait 6s, and tap '1. Capture CLOSED'.`;
+    return;
+  }
+  const dRsrp = (o.rsrp != null && c.rsrp != null) ? (o.rsrp - c.rsrp) : 0;
+  const dScore = o.score - c.score;
+  if (dRsrp >= 8 || dScore >= 12) {
+    el.innerHTML = isZh
+      ? `<span style="color:var(--red);font-weight:800;">🚨 确诊 Low-E 金属镀膜 / 强屏蔽玻璃！</span> 开窗比关窗暴涨 <b>+${dRsrp} dB</b>（+${dScore} 分）。建议换未镀膜侧窗、贴窗外安装或改用室外 CPE / 外置天线！`
+      : `<span style="color:var(--red);font-weight:800;">🚨 Low-E Metallic Glass Confirmed!</span> Opening window gained <b>+${dRsrp} dB</b> (+${dScore} pts). Use an uncoated window, outdoor CPE, or external antenna!`;
+  } else {
+    el.innerHTML = isZh
+      ? `<span style="color:var(--green);font-weight:800;">✅ 玻璃透波良好</span>：开窗仅提升 ${dRsrp >= 0 ? '+' : ''}${dRsrp} dB（${dScore >= 0 ? '+' : ''}${dScore} 分），放心关窗摆放即可。`
+      : `<span style="color:var(--green);font-weight:800;">✅ RF-Friendly Glass</span>: Opening window changed signal by ${dRsrp >= 0 ? '+' : ''}${dRsrp} dB (${dScore >= 0 ? '+' : ''}${dScore} pts) — safe to keep closed.`;
+  }
+}
+
 function bookmarkSpot() {
   if (!state.history.length) return;
   const label = prompt(t("promptSpot"), `${t("spotDefault")} ${state.spots.length + 1}`);
@@ -886,12 +1032,14 @@ function bookmarkSpot() {
   const last = state.history[state.history.length - 1];
   let bestDeg = state.selectedDeg, bestDirSc = -1;
   for (const [deg, sc] of Object.entries(state.compassScores)) { if (sc > bestDirSc) { bestDirSc = sc; bestDeg = Number(deg); } }
+  const towerTag = `${last.enodeb_id ? 'gNB ' + last.enodeb_id + '/' : ''}PCI ${last.pci || '-'} · ${last.timestamp || ''}`;
   state.spots.push({
     name: `${label} · ${bestDeg}°`,
+    tower: towerTag,
     score: sm,
     qoeScore: state.lastSpotSpeed ? state.lastSpotSpeed.qoe_score : null,
     temp: last.temperature_c,
-    speed: state.lastSpotSpeed ? `QoE ${state.lastSpotSpeed.qoe_score ?? '-'} (${state.lastSpotSpeed.dl_mbps ?? '-'}M / ${state.lastSpotSpeed.ping_avg_ms ?? '-'}ms)` : "-"
+    speed: state.lastSpotSpeed ? `QoE ${state.lastSpotSpeed.qoe_score ?? '-'} (${state.lastSpotSpeed.dl_mbps ?? '-'}↓ / ${state.lastSpotSpeed.ul_mbps ?? '-'}↑M · ${state.lastSpotSpeed.ul_bloat_grade || state.lastSpotSpeed.bloat_grade || '-'})` : "-"
   });
   state.lastSpotSpeed = null;
   state.spots.sort((a, b) => b.score - a.score);
@@ -904,7 +1052,7 @@ function renderSpots() {
   if (!tb) return;
   if (!state.spots.length) {
     wc.classList.add("hidden");
-    tb.innerHTML = `<tr><td colspan="5" style="color:var(--muted);text-align:center;">${t("noSpots")}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="6" style="color:var(--muted);text-align:center;">${t("noSpots")}</td></tr>`;
     return;
   }
   wc.classList.remove("hidden");
@@ -913,6 +1061,7 @@ function renderSpots() {
     <tr>
       <td><strong>${i===0?'👑 #1':'#'+(i+1)}</strong></td>
       <td>${s.name}</td>
+      <td style="font-size:11px;color:var(--muted);">${s.tower || '-'}</td>
       <td style="color:${colorForScore(s.score)};font-weight:900;font-size:16px;">${s.score}</td>
       <td>${s.speed}</td>
       <td>${s.temp != null ? s.temp + '°C' : '-'}</td>
@@ -924,8 +1073,8 @@ function clearSpots() { state.spots = []; renderSpots(); updateGuideSteps(); }
 
 function exportSpots() {
   if (!state.spots.length) return;
-  const lines = ["| Rank | Spot / Angle | RF Score | 5s Real QoE / Speed | Temp |", "|---|---|---:|---|---:|"]
-    .concat(state.spots.map((s, i) => `| #${i+1} | ${s.name} | ${s.score}/100 | ${s.speed} | ${s.temp != null ? s.temp + '°C' : '-'} |`));
+  const lines = ["| Rank | Spot / Angle | Tower & Time | RF Score | 10s Real QoE (DL/UL) | Temp |", "|---|---|---|---:|---|---:|"]
+    .concat(state.spots.map((s, i) => `| #${i+1} | ${s.name} | ${s.tower || '-'} | ${s.score}/100 | ${s.speed} | ${s.temp != null ? s.temp + '°C' : '-'} |`));
   navigator.clipboard?.writeText(lines.join("\n"));
   alert(t("copiedTable"));
 }

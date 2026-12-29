@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wifi-booster v2.2 — macOS / Linux One-Click All-in-One Entry
+# wifi-booster v2.3 — macOS / Linux One-Click All-in-One Entry
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -7,7 +7,7 @@ OUT_DIR="$ROOT_DIR/output"
 mkdir -p "$OUT_DIR"
 
 echo "=================================================================="
-echo "  wifi-booster v2.2 · One-Click All-in-One (macOS / Linux)"
+echo "  wifi-booster v2.3 · One-Click All-in-One (macOS / Linux)"
 echo "=================================================================="
 echo "  [1/4] Sequential Before Baseline Audit"
 echo "  [2/4] Visual FWA Signal Score Finder (PC + Mobile Web UI)"

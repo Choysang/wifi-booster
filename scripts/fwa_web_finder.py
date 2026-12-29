@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""wifi-booster v2.1 Cross-Platform FWA/5G CPE Signal Score Finder Web Server.
+"""wifi-booster v2.3 Cross-Platform FWA/5G CPE Signal Score Finder Web Server.
 
 Pure Python 3.10+ standard library (zero external dependencies).
-Scoring model v2.1: Shannon-inspired non-linear RF capacity + multiplicative
-airtime efficiency + water-bucket bottleneck hard caps + 5s Real QoE calibration.
+Scoring model v2.3: 3GPP-256QAM Shannon capacity + multiplicative airtime efficiency +
+EN-DC 4G anchor + CA bandwidth + water-bucket hard caps + indoor stop-loss verdict +
+10s bidirectional DL/UL Real QoE & under-load RF collapse calibration.
 Default language: English (1-click EN/中文 toggle in Web UI).
 """
 
@@ -163,28 +164,35 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
     """
     mode = str(metrics.get("mode") or "")
     is_5g = "5G" in mode.upper()
+    is_nsa = bool(metrics.get("is_nsa")) or ("NSA" in mode.upper())
     bw_mhz = parse_int(metrics.get("bandwidth_mhz")) or (40 if is_5g else 15)
     ca_active = bool(metrics.get("ca_active"))
+    ca_bw_mhz = parse_int(metrics.get("ca_bandwidth_mhz")) or 0
     rsrp = metrics.get("rsrp")
     rsrq = metrics.get("rsrq")
     sinr = metrics.get("sinr")
     rank = metrics.get("rank")
     bler = metrics.get("bler")
+    ul_mcs = metrics.get("ul_mcs")
+    anchor_rsrp = metrics.get("anchor_rsrp")
+    anchor_sinr = metrics.get("anchor_sinr")
     dom_gap = metrics.get("dominance_gap")
     temp_c = metrics.get("temperature_c")
+    dial_time_sec = parse_int(metrics.get("dial_time_sec"))
     ipv6_blackhole = bool(metrics.get("ipv6_blackhole"))
 
     # A. Multiplicative Effective Capacity (max 54 pts)
+    eff_bw = bw_mhz + (ca_bw_mhz if ca_bw_mhz > 0 else (20 if ca_active else 0))
     if is_5g:
         # 100MHz -> 1.0, 60MHz -> 0.86, 40MHz -> 0.76, 20MHz -> 0.62
-        bw_factor = min(1.0, 0.48 + 0.52 * math.sqrt(max(5.0, min(100.0, float(bw_mhz))) / 100.0))
-        if "SA" in mode.upper():
+        bw_factor = min(1.0, 0.48 + 0.52 * math.sqrt(max(5.0, min(100.0, float(eff_bw))) / 100.0))
+        if "SA" in mode.upper() and not is_nsa:
             bw_factor = min(1.0, bw_factor + 0.03)
     else:
         # 4G LTE caps lower than 100MHz 5G NR (20MHz LTE -> ~0.55, 10MHz -> ~0.42)
-        bw_factor = min(0.62, 0.28 + 0.30 * math.sqrt(max(5.0, min(40.0, float(bw_mhz))) / 20.0))
-    if ca_active:
-        bw_factor = min(1.0, bw_factor + 0.08)
+        bw_factor = min(0.66, 0.28 + 0.30 * math.sqrt(max(5.0, min(60.0, float(eff_bw))) / 20.0))
+    if ca_active or ca_bw_mhz > 0:
+        bw_factor = min(1.0, bw_factor + (0.08 if is_5g else 0.06))
 
     sinr_eff = _shannon_sinr_eff(sinr)
     if rank is None:
@@ -249,8 +257,13 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
         cap_limit = min(cap_limit, 65.0)
         cap_reasons_en.append(f"Score capped ≤65 due to critical overheating ({temp_c:.0f}°C)")
         cap_reasons_zh.append(f"因机身严重过热（{temp_c:.0f}°C 极易热降频掉速），总分硬封顶 ≤65 分")
+    if is_nsa and ((anchor_rsrp is not None and anchor_rsrp <= -105) or (anchor_sinr is not None and anchor_sinr <= 0)):
+        cap_limit = min(cap_limit, 58.0)
+        cap_reasons_en.append(f"Score capped ≤58 due to weak 4G EN-DC anchor leg (RSRP {anchor_rsrp} dBm, SINR {anchor_sinr} dB)")
+        cap_reasons_zh.append(f"因 5G NSA 的 4G 锚点腿过弱（RSRP {anchor_rsrp} dBm / SINR {anchor_sinr} dB，极易掉回 4G），总分硬封顶 ≤58 分")
 
     total = max(0, min(100, round(min(score_after_thermal, cap_limit))))
+    indoor_stop_loss = (rsrp is not None and rsrp <= -100) or (sinr is not None and sinr <= 3 and rsrp is not None and rsrp <= -95)
 
     warnings_en: list[str] = []
     warnings_zh: list[str] = []
@@ -270,6 +283,15 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
     if pci_flips >= 2:
         warnings_en.append(f"Ping-Pong Handover ({pci_flips} cell flips in 30s): Move slightly to stabilize or lock PCI.")
         warnings_zh.append(f"检测到乒乓切换（30 秒内基站跳变 {pci_flips} 次）：微调位置避开边缘区，或稳定后锁定小区。")
+    if is_nsa and ((anchor_rsrp is not None and anchor_rsrp <= -102) or (anchor_sinr is not None and anchor_sinr <= 2)):
+        warnings_en.append(f"Weak 5G NSA 4G Anchor ({anchor_rsrp} dBm / SINR {anchor_sinr} dB): May drop 5G aggregation under load.")
+        warnings_zh.append(f"5G NSA 4G 锚点偏弱（{anchor_rsrp} dBm / SINR {anchor_sinr} dB）：满载时容易断开 5G 聚合掉回纯 4G。")
+    if dial_time_sec is not None and 0 < dial_time_sec < 300:
+        warnings_en.append(f"Recent Cellular Reconnect ({dial_time_sec}s ago): Watch for silent drops at this spot.")
+        warnings_zh.append(f"检测到近期重拨（{dial_time_sec} 秒前刚重新拨号）：留意该点位是否存在静默掉线。")
+    if indoor_stop_loss:
+        warnings_en.append("Indoor Physical Limit Reached: If every window (even opened) stays this weak, stop moving indoors and use an external 4×4 MIMO antenna, outdoor PoE CPE, or another carrier SIM.")
+        warnings_zh.append("已接近室内信号物理极限：若全屋所有窗位（含开窗）均低于此值，建议停止室内折腾，改用外置 4×4 MIMO 天线、室外防水 CPE 或更换本地信号更好的运营商 SIM 卡。")
 
     if not is_5g:
         advice_en.append("Currently on 4G LTE — move closer to an outer window to reconnect to faster 5G.")
@@ -278,17 +300,20 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
         advice_en.append(f"Competing nearby towers (gap {dom_gap} dB) — rotate 45° clockwise and wait 6s so walls shield rival towers.")
         advice_zh.append(f"周边同频基站打架（仅差 {dom_gap} dB）— 顺时针转 45° 停 6 秒，利用墙体挡住反方向干扰塔。")
     if rsrp is not None and rsrp < -88:
-        advice_en.append("Weak signal — move near an open window and away from metal grilles, concrete walls, or tinted glass.")
-        advice_zh.append("信号偏弱 — 尽量移到临街窗边高处，避开金属防盗网、承重墙和金属隔热膜。")
+        advice_en.append("Weak signal — run the '🪟 Low-E Glass Test' (open vs closed window) and keep ≥15 cm from metal frames.")
+        advice_zh.append("信号偏弱 — 建议点下方「🪟 玻璃测试」对比开/关窗排查 Low-E 镀膜衰减，并远离金属窗框 ≥15 cm。")
+    if ul_mcs is not None and ul_mcs <= 8 and (rsrp is not None and rsrp < -85):
+        advice_en.append(f"Uplink modulation strained (UL_MCS {ul_mcs}) — move closer to window & keep router upright to prevent upload lag.")
+        advice_zh.append(f"上行调制偏低（UL_MCS {ul_mcs}）— 请移近窗边并保持机身竖直正放，避免上传卡顿。")
     if rank == 1 and (rsrp is not None and rsrp >= -85):
-        advice_en.append("Single-stream mode (Rank 1) — rotate 30°–90° or raise 30 cm to unlock dual-stream (Rank 2) for ~2× speed.")
-        advice_zh.append("当前单通道传输（Rank 1）— 微调机身角度 30°–90° 或垫高 30cm，触发双通道（Rank 2）网速可大幅提升。")
-    if rsrq is not None and rsrq <= -14:
-        advice_en.append(f"Busy cell tower (RSRQ {rsrq} dB) — try a window facing another direction for a less crowded tower.")
-        advice_zh.append(f"当前连接的基站较拥堵（RSRQ {rsrq} dB）— 可换另一扇不同朝向的窗户试试更空闲的基站。")
+        advice_en.append("Single-stream mode (Rank 1) — shift 5–10 cm (λ/2 standing wave) or rotate 30°–90° to unlock Rank 2.")
+        advice_zh.append("当前单通道（Rank 1）— 沿窗台左右微移 5–10 cm（躲开半波长驻波波谷）或旋转 30°–90° 尝试激活双通道 Rank 2。")
+    if valid_rsrq is not None and valid_rsrq <= -14:
+        advice_en.append(f"Busy cell tower (RSRQ {valid_rsrq:.0f} dB) — try a window facing another direction to catch a quieter tower.")
+        advice_zh.append(f"当前连接的基站较拥堵（RSRQ {valid_rsrq:.0f} dB）— 可换另一扇不同朝向的窗户连接更空闲的物理基站。")
     if not advice_en:
-        advice_en.append("Strong spot! Save this spot, verify with the 360° compass, then run a 5s Speed Check.")
-        advice_zh.append("表现很棒！建议点「记录位置」、用 360° 罗盘确认最佳朝向，再跑一次「5秒真机验速」。")
+        advice_en.append("Strong spot! Try a ±5 cm micro-shift, step back 1.5m to sample, then run '⚡ 10s DL+UL Proof'.")
+        advice_zh.append("表现很棒！建议先左右微移 5 cm 找波峰、用「🚶 退后采样」排除人体遮挡，再跑「⚡ 10秒双向验速」。")
 
     if total >= 80:
         grade_en, grade_zh = "Excellent", "极佳"
@@ -315,6 +340,8 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
         "qoe_en": qoe_en,
         "qoe_zh": qoe_zh,
         "capped": cap_limit < 100.0,
+        "indoor_stop_loss": indoor_stop_loss,
+        "fade_margin_db": round(float(rsrp) - (-95.0), 1) if rsrp is not None else None,
         "cap_reasons_en": cap_reasons_en,
         "cap_reasons_zh": cap_reasons_zh,
         "breakdown": {
@@ -358,32 +385,45 @@ def compute_real_qoe_score(
     ping_jitter_ms: float | None,
     loss_count: int,
     loaded_delta_ms: float | None = None,
+    ul_mbps: float | None = None,
+    ul_loaded_delta_ms: float | None = None,
+    rf_collapsed: bool = False,
 ) -> dict[str, Any]:
-    """Convert actual 5s speed + idle/loaded ping measurement into a 0-100 Real QoE Score."""
+    """Convert actual 10s bidirectional DL/UL speed + idle/loaded ping into a 0-100 Real QoE Score."""
     if dl_mbps is None and ping_avg_ms is None:
-        return {"qoe_score": None, "bloat_grade": "-", "verdict_en": "Test failed", "verdict_zh": "测速失败"}
-    # Speed term (0..50): log scale so 5->14, 25->29, 80->42, 160+->50
-    sp_pts = 0.0
-    if dl_mbps is not None and dl_mbps > 0:
-        sp_pts = min(50.0, 50.0 * (math.log10(1.0 + dl_mbps) / math.log10(1.0 + 160.0)))
-    # Idle Latency term (0..25): <=25ms -> 25, 60ms -> 19, 120ms -> 10, >=190ms -> 0
-    lat_pts = 12.5
+        return {"qoe_score": None, "bloat_grade": "-", "ul_bloat_grade": "-", "verdict_en": "Test failed", "verdict_zh": "测速失败"}
+    # Downlink term (0..38) + Uplink term (0..14 if measured else folded into DL 50)
+    if ul_mbps is not None:
+        dl_pts = min(38.0, 38.0 * (math.log10(1.0 + max(0.0, dl_mbps or 0.0)) / math.log10(1.0 + 160.0)))
+        ul_pts = min(14.0, 14.0 * (math.log10(1.0 + max(0.0, ul_mbps)) / math.log10(1.0 + 35.0)))
+        sp_pts = dl_pts + ul_pts
+    else:
+        sp_pts = min(50.0, 50.0 * (math.log10(1.0 + max(0.0, dl_mbps or 0.0)) / math.log10(1.0 + 160.0)))
+    # Idle Latency term (0..23)
+    lat_pts = 12.0
     if ping_avg_ms is not None:
-        lat_pts = max(0.0, min(25.0, 25.0 * (1.0 - max(0.0, ping_avg_ms - 22.0) / 165.0)))
-    # Loaded Latency / Bufferbloat term (0..15): inspired by Speedtest 3-state latency
+        lat_pts = max(0.0, min(23.0, 23.0 * (1.0 - max(0.0, ping_avg_ms - 22.0) / 165.0)))
+    # Worst Loaded Latency / Bufferbloat term (0..15)
+    worst_delta = loaded_delta_ms
+    if ul_loaded_delta_ms is not None:
+        worst_delta = ul_loaded_delta_ms if worst_delta is None else max(worst_delta, ul_loaded_delta_ms)
     bloat_pts = 12.0
-    if loaded_delta_ms is not None:
-        bloat_pts = max(0.0, min(15.0, 15.0 * (1.0 - max(0.0, loaded_delta_ms - 10.0) / 190.0)))
+    if worst_delta is not None:
+        bloat_pts = max(0.0, min(15.0, 15.0 * (1.0 - max(0.0, worst_delta - 10.0) / 190.0)))
     # Jitter + Loss term (0..10)
     jit_pen = min(5.0, max(0.0, (ping_jitter_ms or 0.0) - 8.0) * 0.2)
     loss_pen = min(10.0, loss_count * 4.0)
     stab_pts = max(0.0, 10.0 - jit_pen - loss_pen)
-    total = max(0, min(100, round(sp_pts + lat_pts + bloat_pts + stab_pts)))
+    raw_total = sp_pts + lat_pts + bloat_pts + stab_pts
+    if rf_collapsed:
+        raw_total = min(raw_total - 10.0, 58.0)
+    total = max(0, min(100, round(raw_total)))
     return {
         "qoe_score": total,
         "bloat_grade": bufferbloat_grade(loaded_delta_ms),
-        "verdict_en": "Confirmed Fast & Smooth" if total >= 78 else ("Confirmed Good" if total >= 60 else "Real Speed Limited (Check Tower Load / Wi-Fi)"),
-        "verdict_zh": "实测极速流畅" if total >= 78 else ("实测表现良好" if total >= 60 else "实测速率受限（可能基站拥堵或 Wi-Fi 隔墙）"),
+        "ul_bloat_grade": bufferbloat_grade(ul_loaded_delta_ms),
+        "verdict_en": "Under-Load RF Collapse!" if rf_collapsed else ("Confirmed Fast & Smooth" if total >= 78 else ("Confirmed Good" if total >= 60 else "Real Speed Limited (Check Tower Load / Wi-Fi)")),
+        "verdict_zh": "满载瞬间射频掉级！" if rf_collapsed else ("实测极速流畅" if total >= 78 else ("实测表现良好" if total >= 60 else "实测速率受限（可能基站拥堵或 Wi-Fi 隔墙）")),
     }
 
 
@@ -483,10 +523,12 @@ class CpeClient:
         else:
             rsrp, sinr, rank, bler, nb_rsrp, temp = -72 + random.randint(-1, 1), 18 + random.randint(-1, 1), 2, 0, -86, 71
         return {
-            "operator": "DEMO-5G", "mode": "5G(SA)", "band": "n78", "bandwidth_mhz": 100, "ca_active": False,
-            "pci": "346", "freq": "620640", "rsrp": rsrp, "rssi": rsrp + 24, "rsrq": -9, "sinr": sinr,
+            "operator": "DEMO-5G", "mode": "5G(SA)", "is_nsa": False, "band": "n78", "bandwidth_mhz": 100, "ca_active": False, "ca_bandwidth_mhz": 0,
+            "pci": "346", "enodeb_id": "3146513", "cell_id": "300311001", "plmn": "51566", "freq": "620640",
+            "rsrp": rsrp, "rssi": rsrp + 24, "rsrq": -9, "sinr": sinr,
+            "anchor_band": "", "anchor_rsrp": None, "anchor_sinr": None,
             "rank": rank, "bler": bler, "dl_mcs": 15 if rank == 2 else 10, "ul_mcs": 25 if rank == 2 else 18,
-            "cqi": 10 if rank == 2 else 3, "max_dl_qam": "64QAM",
+            "cqi": 10 if rank == 2 else 3, "max_dl_qam": "64QAM", "max_ul_qam": "64QAM", "dial_time_sec": 7200,
             "neighbors": [{"freq": "620640", "pci": "347", "rsrp": nb_rsrp, "rsrq": -10, "sinr": 2, "same_freq": True}],
             "dominance_gap": rsrp - nb_rsrp, "temperature_c": float(temp), "cpu_pct": round(52.0 + random.uniform(-4, 8), 1),
             "wan_ip": "100.82.0.10", "is_cgnat": True, "wan_ipv6": "2405:8d40:demo::1", "ipv6_blackhole": False,
@@ -558,16 +600,28 @@ class CpeClient:
                 v6_dns = str(r133.get("wan_ipv6_dns") or "")
                 ipv6_blackhole = bool(v6_dns) and (not wan_v6 or wan_v6.lower().startswith("fe80:"))
                 clients = dash.get("dhcp_list_info") if isinstance(dash.get("dhcp_list_info"), list) else []
-                ca_active = bool(str(net.get("ca_state") or "").strip() not in ("", "0", "-") or str(net.get("CA_COMBINATION") or "").strip())
+                ca_bw = parse_int(net.get("ca_bandwidth")) or 0
+                ca_active = bool(ca_bw > 0 or str(net.get("ca_state") or "").strip() not in ("", "0", "-") or str(net.get("CA_COMBINATION") or "").strip())
+                anchor_rsrp = parse_int(net.get("RSRP")) if is_5g else None
+                anchor_sinr = parse_int(net.get("SINR")) if is_5g else None
+                is_nsa = ("NSA" in mode.upper()) or (is_5g and anchor_rsrp is not None)
+                anchor_band = ("B" + str(net.get("currentband") or "")) if (is_nsa and str(net.get("currentband") or "").strip()) else ""
 
                 raw = {
-                    "operator": str(net.get("network_operator") or ""), "mode": mode, "band": band, "bandwidth_mhz": bw,
-                    "ca_active": ca_active, "pci": pci, "freq": freq, "rsrp": rsrp, "rssi": rssi, "rsrq": rsrq,
-                    "sinr": sinr, "rank": rank, "bler": bler,
+                    "operator": str(net.get("network_operator") or ""), "mode": mode, "is_nsa": is_nsa, "band": band,
+                    "bandwidth_mhz": bw, "ca_active": ca_active, "ca_bandwidth_mhz": ca_bw,
+                    "pci": pci, "enodeb_id": str((net.get("ENODEBID_5G") if is_5g else net.get("ENODEBID")) or ""),
+                    "cell_id": str((net.get("CELL_ID_5G") if is_5g else net.get("CELL_ID")) or ""),
+                    "plmn": str(net.get("PLMN") or ""), "freq": freq,
+                    "rsrp": rsrp, "rssi": rssi, "rsrq": rsrq, "sinr": sinr,
+                    "anchor_band": anchor_band, "anchor_rsrp": anchor_rsrp, "anchor_sinr": anchor_sinr,
+                    "rank": rank, "bler": bler,
                     "dl_mcs": parse_int(net.get("dl_mcs_5g") if is_5g else net.get("dl_mcs")),
                     "ul_mcs": parse_int(net.get("ul_mcs_5g") if is_5g else net.get("ul_mcs")),
                     "cqi": parse_int(net.get("CQI_5G") if is_5g else net.get("CQI")),
                     "max_dl_qam": str(net.get("max_dl_qam_5g") if is_5g else net.get("max_dl_qam") or "-"),
+                    "max_ul_qam": str(net.get("max_ul_qam_5g") if is_5g else net.get("max_ul_qam") or "-"),
+                    "dial_time_sec": parse_int(net.get("dial_time")),
                     "neighbors": neighbors, "dominance_gap": dom_gap,
                     "temperature_c": last_csv_number(tmp_r.get("graph_temperature")) if tmp_r.get("success") else None,
                     "cpu_pct": last_csv_number(cpu_r.get("graph_usage_rate")) if cpu_r.get("success") else None,
@@ -583,14 +637,18 @@ class CpeClient:
                     z = json.loads(resp.read().decode("utf-8", errors="replace"))
                 cpe_hop_ms = round((time.perf_counter() - t0) * 1000.0, 1)
                 is_5g = bool(str(z.get("Z5g_rsrp") or "").strip())
+                z_anchor_rsrp = parse_int(z.get("lte_rsrp")) if is_5g else None
+                z_anchor_sinr = parse_int(z.get("lte_snr")) if is_5g else None
                 raw = {
                     "operator": "ZTE", "mode": str(z.get("network_type") or ("5G" if is_5g else "4G")),
-                    "band": str(z.get("nr5g_action_band") or "-"), "bandwidth_mhz": None, "ca_active": False,
-                    "pci": str(z.get("nr5g_pci") if is_5g else z.get("lte_pci") or ""), "freq": "-",
+                    "is_nsa": is_5g and z_anchor_rsrp is not None,
+                    "band": str(z.get("nr5g_action_band") or "-"), "bandwidth_mhz": None, "ca_active": False, "ca_bandwidth_mhz": 0,
+                    "pci": str(z.get("nr5g_pci") if is_5g else z.get("lte_pci") or ""), "enodeb_id": "", "cell_id": "", "plmn": "", "freq": "-",
                     "rsrp": parse_int(z.get("Z5g_rsrp") if is_5g else z.get("lte_rsrp")), "rssi": None,
                     "rsrq": parse_int(z.get("Z5g_rsrq") if is_5g else z.get("lte_rsrq")),
                     "sinr": parse_int(z.get("Z5g_SINR") if is_5g else z.get("lte_snr")),
-                    "rank": None, "bler": None, "dl_mcs": None, "ul_mcs": None, "cqi": None, "max_dl_qam": "-",
+                    "anchor_band": "LTE" if (is_5g and z_anchor_rsrp is not None) else "", "anchor_rsrp": z_anchor_rsrp, "anchor_sinr": z_anchor_sinr,
+                    "rank": None, "bler": None, "dl_mcs": None, "ul_mcs": None, "cqi": None, "max_dl_qam": "-", "max_ul_qam": "-", "dial_time_sec": None,
                     "neighbors": [], "dominance_gap": None, "temperature_c": None, "cpu_pct": None,
                     "wan_ip": str(z.get("wan_ipaddr") or ""), "is_cgnat": is_cgnat(str(z.get("wan_ipaddr") or "")),
                     "wan_ipv6": "", "ipv6_blackhole": False, "connected_clients": None, "cpe_hop_ms": cpe_hop_ms,
@@ -643,80 +701,187 @@ def _run_ping_batch(count: int, timeout_sec: float = 12.0) -> list[float]:
         return []
 
 
-def run_spot_speed_test(demo: bool = False) -> dict[str, Any]:
-    """Speedtest-inspired 5s Real QoE calibration:
-    1) 6-packet Idle Ping to 1.1.1.1
-    2) 4-stream parallel 5s download (discards first 1.2s TCP slow-start warm-up)
-       with simultaneous loaded ping to capture real Bufferbloat grade (A+ ~ F).
+def _check_rf_collapse(idle_rf: dict[str, Any] | None, loaded_rfs: list[dict[str, Any]]) -> tuple[bool, str, str]:
+    """Compare idle RF vs RF under DL/UL load to catch 'looks good idle, collapses under load'."""
+    if not idle_rf or not loaded_rfs:
+        return False, "", ""
+    notes_en: list[str] = []
+    notes_zh: list[str] = []
+    idle_5g = "5G" in str(idle_rf.get("mode") or "").upper()
+    idle_rank = idle_rf.get("rank")
+    idle_sinr = idle_rf.get("sinr")
+    idle_bler = idle_rf.get("bler") or 0
+
+    for lr in loaded_rfs:
+        if idle_5g and "5G" not in str(lr.get("mode") or "").upper():
+            notes_en.append("dropped from 5G to 4G")
+            notes_zh.append("满载掉回 4G")
+        if idle_rank is not None and lr.get("rank") is not None and lr["rank"] < idle_rank:
+            notes_en.append(f"MIMO Rank {idle_rank}→{lr['rank']}")
+            notes_zh.append(f"MIMO 降流 Rank {idle_rank}→{lr['rank']}")
+        if idle_sinr is not None and lr.get("sinr") is not None and (idle_sinr - lr["sinr"]) >= 5:
+            notes_en.append(f"SINR {idle_sinr}→{lr['sinr']} dB")
+            notes_zh.append(f"SINR 暴跌 {idle_sinr}→{lr['sinr']} dB")
+        if lr.get("bler") is not None and (lr["bler"] - idle_bler) >= 5 and lr["bler"] >= 6:
+            notes_en.append(f"BLER {idle_bler}%→{lr['bler']}%")
+            notes_zh.append(f"误块率飙升 {idle_bler}%→{lr['bler']}%")
+
+    if notes_en:
+        return True, "; ".join(dict.fromkeys(notes_en)), "；".join(dict.fromkeys(notes_zh))
+    return False, "", ""
+
+
+def run_spot_speed_test(demo: bool = False, cpe: CpeClient | None = None) -> dict[str, Any]:
+    """v2.3 10s Bidirectional Real QoE + Under-Load RF Collapse Calibration:
+    1) Idle RF snapshot + 4-packet Idle Ping to 1.1.1.1
+    2) 4-stream parallel 4.5s DL (discards first 1.2s slow-start) + loaded ping + RF sample
+    3) 3-stream parallel 3.5s UL (discards first 0.8s slow-start) + loaded ping + RF sample
     """
     if demo:
         time.sleep(1.2)
-        qoe = compute_real_qoe_score(134.8, 28.5, 4.8, 0, loaded_delta_ms=18.2)
+        qoe = compute_real_qoe_score(134.8, 28.5, 4.8, 0, loaded_delta_ms=18.2, ul_mbps=22.6, ul_loaded_delta_ms=42.0, rf_collapsed=False)
         return {
             "ping_min_ms": 21.0, "ping_avg_ms": 28.5, "ping_max_ms": 42.0,
             "ping_jitter_ms": 4.8, "ping_loss": 0, "loaded_ping_avg_ms": 46.7,
-            "loaded_delta_ms": 18.2, "dl_mbps": 134.8, **qoe,
+            "loaded_delta_ms": 18.2, "ul_loaded_ping_avg_ms": 70.5, "ul_loaded_delta_ms": 42.0,
+            "dl_mbps": 134.8, "ul_mbps": 22.6, "rf_collapsed": False,
+            "rf_collapse_en": "", "rf_collapse_zh": "", **qoe,
         }
 
-    # 1. Idle latency
-    rtts = _run_ping_batch(6, timeout_sec=10.0)
-    loss = max(0, 6 - len(rtts))
+    idle_rf: dict[str, Any] | None = None
+    loaded_rfs: list[dict[str, Any]] = []
+    if cpe is not None and cpe.logged_in:
+        try:
+            idle_rf = cpe.read_metrics()
+        except Exception:
+            idle_rf = None
+
+    # 1. Idle latency (4 packets ~ 3s)
+    rtts = _run_ping_batch(4, timeout_sec=8.0)
+    loss = max(0, 4 - len(rtts))
     jitter = round(sum(abs(rtts[i] - rtts[i - 1]) for i in range(1, len(rtts))) / (len(rtts) - 1), 1) if len(rtts) > 1 else None
     ping_avg = round(sum(rtts) / len(rtts), 1) if rtts else None
 
-    # 2. 4-stream parallel download with 1.2s TCP slow-start warm-up trim + simultaneous loaded ping
-    warmup_sec = 1.2
-    total_sec = 5.0
-    steady_bytes = [0]
+    # 2. 4-stream parallel download (4.5s, discard 1.2s warm-up) + loaded ping + RF probe
+    warmup_dl, total_dl = 1.2, 4.5
+    steady_dl_bytes = [0]
     byte_lock = threading.Lock()
-    loaded_rtts: list[float] = []
-    t_start = time.perf_counter()
+    dl_rtts: list[float] = []
+    t_dl = time.perf_counter()
 
     def dl_worker() -> None:
         try:
-            req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=50000000", headers={"User-Agent": "wifi-booster/2.2"})
+            req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=50000000", headers={"User-Agent": "wifi-booster/2.3"})
             with urllib.request.urlopen(req, timeout=7) as resp:
-                while True:
-                    elapsed = time.perf_counter() - t_start
-                    if elapsed >= total_sec:
-                        break
+                while (time.perf_counter() - t_dl) < total_dl:
                     chunk = resp.read(65536)
                     if not chunk:
                         break
-                    if (time.perf_counter() - t_start) >= warmup_sec:
+                    if (time.perf_counter() - t_dl) >= warmup_dl:
                         with byte_lock:
-                            steady_bytes[0] += len(chunk)
+                            steady_dl_bytes[0] += len(chunk)
         except Exception:
             pass
 
-    def loaded_ping_worker() -> None:
-        time.sleep(0.8)
-        loaded_rtts.extend(_run_ping_batch(4, timeout_sec=6.0))
+    def dl_probe_worker() -> None:
+        time.sleep(1.0)
+        dl_rtts.extend(_run_ping_batch(3, timeout_sec=5.0))
+        if cpe is not None and cpe.logged_in:
+            try:
+                loaded_rfs.append(cpe.read_metrics())
+            except Exception:
+                pass
 
-    workers = [threading.Thread(target=dl_worker, daemon=True) for _ in range(4)]
-    p_worker = threading.Thread(target=loaded_ping_worker, daemon=True)
-    for w in workers:
+    dl_workers = [threading.Thread(target=dl_worker, daemon=True) for _ in range(4)]
+    p_dl = threading.Thread(target=dl_probe_worker, daemon=True)
+    for w in dl_workers:
         w.start()
-    p_worker.start()
-    for w in workers:
-        w.join(timeout=8.0)
-    p_worker.join(timeout=6.0)
+    p_dl.start()
+    for w in dl_workers:
+        w.join(timeout=7.0)
+    p_dl.join(timeout=5.0)
 
-    steady_dur = max(0.5, min(total_sec, time.perf_counter() - t_start) - warmup_sec)
-    dl_mbps = round((steady_bytes[0] * 8.0) / (steady_dur * 1_000_000.0), 2) if steady_bytes[0] > 0 else None
-    loaded_avg = round(sum(loaded_rtts) / len(loaded_rtts), 1) if loaded_rtts else None
-    loaded_delta = round(max(0.0, loaded_avg - ping_avg), 1) if (loaded_avg is not None and ping_avg is not None) else None
+    dl_dur = max(0.5, min(total_dl, time.perf_counter() - t_dl) - warmup_dl)
+    dl_mbps = round((steady_dl_bytes[0] * 8.0) / (dl_dur * 1_000_000.0), 2) if steady_dl_bytes[0] > 0 else None
+    dl_loaded_avg = round(sum(dl_rtts) / len(dl_rtts), 1) if dl_rtts else None
+    dl_loaded_delta = round(max(0.0, dl_loaded_avg - ping_avg), 1) if (dl_loaded_avg is not None and ping_avg is not None) else None
 
-    qoe = compute_real_qoe_score(dl_mbps, ping_avg, jitter, loss, loaded_delta_ms=loaded_delta)
+    # Brief 0.6s queue drain before Uplink phase
+    time.sleep(0.6)
+
+    # 3. 3-stream parallel upload (3.5s, discard 0.8s warm-up) + UL loaded ping + RF probe
+    warmup_ul, total_ul = 0.8, 3.5
+    steady_ul_bytes = [0]
+    ul_rtts: list[float] = []
+    ul_payload = b"0" * 524288  # 512 KB per POST burst
+    t_ul = time.perf_counter()
+
+    def ul_worker() -> None:
+        while (time.perf_counter() - t_ul) < total_ul:
+            t_req0 = time.perf_counter()
+            try:
+                req = urllib.request.Request(
+                    "https://speed.cloudflare.com/__up",
+                    data=ul_payload,
+                    headers={"Content-Type": "application/octet-stream", "User-Agent": "wifi-booster/2.3"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    resp.read(64)
+                t_req1 = time.perf_counter()
+                if (t_req1 - t_ul) >= warmup_ul:
+                    # Prorate if request started before warmup_ul
+                    overlap = max(0.0, t_req1 - max(t_req0, t_ul + warmup_ul))
+                    frac = min(1.0, overlap / max(0.01, t_req1 - t_req0))
+                    with byte_lock:
+                        steady_ul_bytes[0] += int(len(ul_payload) * frac)
+            except Exception:
+                break
+
+    def ul_probe_worker() -> None:
+        time.sleep(0.8)
+        ul_rtts.extend(_run_ping_batch(3, timeout_sec=5.0))
+        if cpe is not None and cpe.logged_in:
+            try:
+                loaded_rfs.append(cpe.read_metrics())
+            except Exception:
+                pass
+
+    ul_workers = [threading.Thread(target=ul_worker, daemon=True) for _ in range(3)]
+    p_ul = threading.Thread(target=ul_probe_worker, daemon=True)
+    for w in ul_workers:
+        w.start()
+    p_ul.start()
+    for w in ul_workers:
+        w.join(timeout=6.0)
+    p_ul.join(timeout=5.0)
+
+    ul_dur = max(0.5, min(total_ul, time.perf_counter() - t_ul) - warmup_ul)
+    ul_mbps = round((steady_ul_bytes[0] * 8.0) / (ul_dur * 1_000_000.0), 2) if steady_ul_bytes[0] > 0 else None
+    ul_loaded_avg = round(sum(ul_rtts) / len(ul_rtts), 1) if ul_rtts else None
+    ul_loaded_delta = round(max(0.0, ul_loaded_avg - ping_avg), 1) if (ul_loaded_avg is not None and ping_avg is not None) else None
+
+    rf_collapsed, col_en, col_zh = _check_rf_collapse(idle_rf, loaded_rfs)
+    qoe = compute_real_qoe_score(
+        dl_mbps, ping_avg, jitter, loss,
+        loaded_delta_ms=dl_loaded_delta, ul_mbps=ul_mbps,
+        ul_loaded_delta_ms=ul_loaded_delta, rf_collapsed=rf_collapsed,
+    )
     return {
         "ping_min_ms": round(min(rtts), 1) if rtts else None,
         "ping_avg_ms": ping_avg,
         "ping_max_ms": round(max(rtts), 1) if rtts else None,
         "ping_jitter_ms": jitter,
         "ping_loss": loss,
-        "loaded_ping_avg_ms": loaded_avg,
-        "loaded_delta_ms": loaded_delta,
+        "loaded_ping_avg_ms": dl_loaded_avg,
+        "loaded_delta_ms": dl_loaded_delta,
+        "ul_loaded_ping_avg_ms": ul_loaded_avg,
+        "ul_loaded_delta_ms": ul_loaded_delta,
         "dl_mbps": dl_mbps,
+        "ul_mbps": ul_mbps,
+        "rf_collapsed": rf_collapsed,
+        "rf_collapse_en": col_en,
+        "rf_collapse_zh": col_zh,
         **qoe,
     }
 
@@ -779,7 +944,7 @@ def make_handler(cpe: CpeClient, ui_html: bytes, server_info: dict[str, Any]):
                 cpe.logout()
                 self._send_json(HTTPStatus.OK, {"ok": True})
             elif self.path == "/api/spot-test":
-                self._send_json(HTTPStatus.OK, {"ok": True, "data": run_spot_speed_test(demo=cpe.demo)})
+                self._send_json(HTTPStatus.OK, {"ok": True, "data": run_spot_speed_test(demo=cpe.demo, cpe=cpe)})
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
 
@@ -791,7 +956,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("Error: Python 3.10+ is required.\n")
         return 2
 
-    parser = argparse.ArgumentParser(description="wifi-booster v2.1 Cross-Platform FWA/5G CPE Signal Score Finder")
+    parser = argparse.ArgumentParser(description="wifi-booster v2.3 Cross-Platform FWA/5G CPE Signal Score Finder")
     parser.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0 for LAN mobile access)")
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default 8765)")
     parser.add_argument("--router-ip", default="192.168.8.1", help="CPE router IP used to prioritize matching LAN IP")
@@ -814,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cpe, ui_html, server_info))
 
     print("==================================================================")
-    print("  wifi-booster v2.1 FWA Signal Score Finder (EN / 中文)")
+    print("  wifi-booster v2.3 FWA Signal Score Finder (EN / 中文)")
     print("==================================================================")
     print(f"  PC Browser    : {local_url}")
     if mobile_urls:

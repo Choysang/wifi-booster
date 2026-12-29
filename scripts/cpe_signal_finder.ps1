@@ -43,14 +43,17 @@ function Get-RsrpMarginNorm($rsrpDbm) {
 
 function Compute-ScoreV21($m, $domGap, [int]$pciFlips, [double]$sinrStd) {
     $is5G = ($m.Mode -match "5G")
+    $isNsa = [bool]$m.IsNsa -or ($m.Mode -match "NSA")
     $bw = if ($null -ne $m.BandwidthMhz) { [double]$m.BandwidthMhz } elseif ($is5G) { 40.0 } else { 15.0 }
+    $caBw = if ($null -ne $m.CaBandwidthMhz) { [double]$m.CaBandwidthMhz } else { 0.0 }
+    $effBw = $bw + $(if ($caBw -gt 0) { $caBw } elseif ($m.CaActive) { 20.0 } else { 0.0 })
     if ($is5G) {
-        $bwFactor = [Math]::Min(1.0, 0.48 + 0.52 * [Math]::Sqrt([Math]::Max(5.0, [Math]::Min(100.0, $bw)) / 100.0))
-        if ($m.Mode -match "SA") { $bwFactor = [Math]::Min(1.0, $bwFactor + 0.03) }
+        $bwFactor = [Math]::Min(1.0, 0.48 + 0.52 * [Math]::Sqrt([Math]::Max(5.0, [Math]::Min(100.0, $effBw)) / 100.0))
+        if (($m.Mode -match "SA") -and (-not $isNsa)) { $bwFactor = [Math]::Min(1.0, $bwFactor + 0.03) }
     } else {
-        $bwFactor = [Math]::Min(0.62, 0.28 + 0.30 * [Math]::Sqrt([Math]::Max(5.0, [Math]::Min(40.0, $bw)) / 20.0))
+        $bwFactor = [Math]::Min(0.66, 0.28 + 0.30 * [Math]::Sqrt([Math]::Max(5.0, [Math]::Min(60.0, $effBw)) / 20.0))
     }
-    if ($m.CaActive) { $bwFactor = [Math]::Min(1.0, $bwFactor + 0.08) }
+    if ($m.CaActive -or $caBw -gt 0) { $bwFactor = [Math]::Min(1.0, $bwFactor + $(if ($is5G) { 0.08 } else { 0.06 })) }
 
     $sinrEff = Get-ShannonSinrEff $m.SINR
     $rankFactor = 0.85
@@ -84,6 +87,10 @@ function Compute-ScoreV21($m, $domGap, [int]$pciFlips, [double]$sinrStd) {
     if ($null -ne $m.SINR -and $m.SINR -le 0) { $capLimit = [Math]::Min($capLimit, 42.0); $capReasons += "低信噪比SINR=$($m.SINR)dB(<=42)" }
     if ($null -ne $m.RSRP -and $m.RSRP -le -108) { $capLimit = [Math]::Min($capLimit, 40.0); $capReasons += "极弱信号RSRP=$($m.RSRP)dBm(<=40)" }
     if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 85) { $capLimit = [Math]::Min($capLimit, 65.0); $capReasons += "严重过热$($m.TemperatureC)C(<=65)" }
+    if ($isNsa -and (($null -ne $m.AnchorRSRP -and $m.AnchorRSRP -le -105) -or ($null -ne $m.AnchorSINR -and $m.AnchorSINR -le 0))) {
+        $capLimit = [Math]::Min($capLimit, 58.0); $capReasons += "NSA 4G锚点过弱(<=58)"
+    }
+    $stopLoss = ($null -ne $m.RSRP -and $m.RSRP -le -100) -or ($null -ne $m.SINR -and $m.SINR -le 3 -and $null -ne $m.RSRP -and $m.RSRP -le -95)
 
     $finalScore = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round([Math]::Min($afterThermal, $capLimit))))
     return [PSCustomObject]@{
@@ -92,6 +99,7 @@ function Compute-ScoreV21($m, $domGap, [int]$pciFlips, [double]$sinrStd) {
         RsrpPts    = [Math]::Round($rsrpPts, 1)
         Capped     = ($capLimit -lt 100.0)
         CapReasons = $capReasons
+        StopLoss   = $stopLoss
     }
 }
 
@@ -140,7 +148,7 @@ function Run-QuickSpotCheck {
 
 function Prompt-Password {
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "  wifi-booster v2.1 5G/4G CPE 实时寻位仪 [适配器: $Provider | $RouterIp]" -ForegroundColor Cyan
+    Write-Host "  wifi-booster v2.3 5G/4G CPE 实时寻位仪 [适配器: $Provider | $RouterIp]" -ForegroundColor Cyan
     Write-Host "==================================================================" -ForegroundColor Cyan
     Write-Host "提示：请输入路由器后台密码（明文回显便于核对大小写，绝不写入磁盘）。" -ForegroundColor DarkGray
     return (Read-Host -Prompt "请输入 $RouterIp 管理员密码").Trim()
@@ -226,9 +234,9 @@ try {
 
         if (-not $Once) { Clear-Host }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host ("  wifi-booster v2.1 5G 寻位仪 [$nowStr] 运营商: $($m.Operator)  蜂鸣: " + $(if($beepEnabled){"开"}else{"关"})) -ForegroundColor Cyan
+        Write-Host ("  wifi-booster v2.3 5G 寻位仪 [$nowStr] 运营商: $($m.Operator)  蜂鸣: " + $(if($beepEnabled){"开"}else{"关"})) -ForegroundColor Cyan
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host "  [操作引导] ①放窗边停6秒看分 -> ②每转45°停6秒找最高分 -> ③按 [P] 5秒验速" -ForegroundColor DarkGray
+        Write-Host "  [引导] ①竖放窗边离金属框≥15cm退后1.5m -> ②转45°+左右微移5cm -> ③按[P]快速验速(双向压测请用网页版)" -ForegroundColor DarkGray
 
         if ($scoreWin.Count -lt 3 -and -not $Once) {
             Write-Host ("  [直出判定] 稳定采集中 ($($scoreWin.Count)/3)... 请保持机身不动 4 秒") -ForegroundColor Yellow
@@ -246,9 +254,10 @@ try {
         $grade = if ($score -ge 80) { "极佳 (4K/视频会议/游戏丝滑)" } elseif ($score -ge 68) { "良好 (日常顺畅，微调可更佳)" } elseif ($score -ge 52) { "一般 (上传/视频易抖动)" } else { "较差 (建议移至窗边或排查告警)" }
         Write-Host ("  当前综合评分 :  {0,3} / 100   [{1}]   {2}" -f $score, (Draw-Bar $score 0 100 20), $grade) -ForegroundColor $scoreColor
         Write-Host ("  本次历史最高 :  $bestSummary  (@ $bestTime)") -ForegroundColor Magenta
-        Write-Host ("  模型拆解v2.1 :  有效空口容量=$($eval.CapPts)/54  上行余量=$($eval.RsrpPts)/22  SINR波动=±${sinrStd}dB") -ForegroundColor DarkGray
+        Write-Host ("  模型拆解v2.3 :  有效空口容量=$($eval.CapPts)/54  上行余量=$($eval.RsrpPts)/22  SINR波动=±${sinrStd}dB") -ForegroundColor DarkGray
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
-        Write-Host ("  制式/频段带宽:  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  主小区 PCI=$($m.PCI)  (30s跳变: ${pciFlips}次)")
+        Write-Host ("  制式/基站带宽:  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  gNB=$($m.EnodebId) PCI=$($m.PCI) (30s跳变: ${pciFlips}次)")
+        if ($m.IsNsa) { Write-Host ("  NSA 4G 锚点腿:  RSRP=$($m.AnchorRSRP) dBm  |  SINR=$($m.AnchorSINR) dB") -ForegroundColor Yellow }
         if ($null -ne $m.RSRP) { Write-Host ("  信号强度 RSRP:  {0,4} dBm   [{1}]   (目标: > -80 dBm)" -f $m.RSRP, (Draw-Bar ([double]$m.RSRP) -112 -72 20)) }
         if ($null -ne $m.SINR) {
             $sinrColor = if ($m.SINR -ge 15) { "Green" } elseif ($m.SINR -ge 10) { "Yellow" } else { "Red" }
@@ -261,6 +270,7 @@ try {
         Write-Host ("  温度/CPU/双栈:  温度=$($m.TemperatureC)°C  |  CPU=$($m.CpuPct)%  |  $v6Text  |  本机跳=$($m.CpeHopMs)ms") -ForegroundColor $tColor
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
         if ($m.Ipv6Blackhole) { Write-Host "  [🚨 硬告警] 检测到 IPv6 黑洞 (WAN 仅 fe80::)，请进路由器断开重连一次移动网络！" -ForegroundColor Red }
+        if ($eval.StopLoss) { Write-Host "  [🛑 室内止损] 信号已近物理极限，若全屋开窗均如此弱，建议改外置 4x4 天线/室外 CPE 或换运营商卡！" -ForegroundColor Red }
         if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { Write-Host "  [🔥 散热提醒] 当前机身温度 $($m.TemperatureC)°C 偏高，请避开窗台阳光直晒并垫高底部进风！" -ForegroundColor Yellow }
         if ($m.Neighbors.Count -gt 0) {
             Write-Host "  同频邻区干扰:" -ForegroundColor White
@@ -275,7 +285,7 @@ try {
             }
         }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host " 按键: [P] 5秒快测  [B] 开关音频蜂鸣  [R] 清零最高分  [Q] 安全退出" -ForegroundColor White
+        Write-Host " 按键: [P] 快速验速(下行+延迟)  [B] 开关音频蜂鸣  [R] 清零最高分  [Q] 安全退出" -ForegroundColor White
 
         if ($Once) { break }
 

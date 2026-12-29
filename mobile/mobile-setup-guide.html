@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>wifi-booster v2.1 · Mobile FWA Score Finder Setup (EN / 中文)</title>
+<title>wifi-booster v2.3 · Mobile FWA Score Finder Setup (EN / 中文)</title>
 <style>
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:16px; line-height:1.55; }
   .wrap { max-width:680px; margin:0 auto; }
@@ -78,7 +78,7 @@ return 0.87 + 0.13 * ((x + 78) / 8);
 };
 let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
 let beepOn = false, audioCtx = null, timer = null;
-let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
+let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null, glassC = null, glassO = null;
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 68 ? &quot;#38bdf8&quot; : s &gt;= 52 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
 const beep = (sc) =&gt; {
@@ -115,10 +115,13 @@ root.innerHTML = `
 &lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-qoe&quot; style=&quot;font-size:12px;color:#e2e8f0;background:#18233d;padding:7px 10px;border-radius:9px;margin-top:6px;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:6px;&quot;&gt;&lt;/div&gt;
-&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
-&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
-&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
+&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
+&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;button id=&quot;wb-step&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;&quot;&gt;🚶 6s Step-Back&lt;/button&gt;
+&lt;button id=&quot;wb-glass&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;&quot;&gt;🪟 Low-E Glass&lt;/button&gt;
 &lt;/div&gt;
+&lt;div id=&quot;wb-tool&quot; style=&quot;display:none;margin-top:8px;background:#18233d;border:1px solid #253459;border-radius:10px;padding:8px 10px;font-size:12px;text-align:left;color:#cbd5e1;&quot;&gt;&lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
 &lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score&lt;/div&gt;
@@ -140,10 +143,12 @@ document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; :
 document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
 document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
 document.getElementById(&quot;wb-guide&quot;).innerHTML = zh
-? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 放窗边高处停稳 6 秒看分数 → ② 顺时针每转 45° 停 6 秒点下方朝向格找 👑 最高分 → ③ 点「📍 记录此位置」再换窗对比！&quot;
-: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place high near a window &amp;amp; wait 6s → ② Rotate 45° clockwise, wait 6s &amp;amp; tap angle buttons to find 👑 best angle → ③ Tap &#x27;📍 Save Spot&#x27; &amp;amp; compare rooms!&quot;;
+? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 竖直放窗边高处（离窗框≥15cm）点「🚶 退后采样」→ ② 顺时针转 45° 找 👑 最高分再左右微移 5cm → ③ 用「🪟 玻璃测试」排雷并记录对比！&quot;
+: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place upright near window (≥15cm from metal frame) &amp;amp; tap &#x27;🚶 Step-Back&#x27; → ② Spin 45° for 👑 angle &amp;amp; micro-shift ±5cm → ③ Check &#x27;🪟 Low-E Glass&#x27; &amp;amp; Save Spot!&quot;;
 document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
 document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
+document.getElementById(&quot;wb-step&quot;).textContent = zh ? &quot;🚶 退后采样&quot; : &quot;🚶 Step-Back&quot;;
+document.getElementById(&quot;wb-glass&quot;).textContent = zh ? &quot;🪟 玻璃测试&quot; : &quot;🪟 Low-E Glass&quot;;
 document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
 document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
 document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 指标白话解释与底层参数&quot; : &quot;🔬 What Metrics Mean &amp; Technical Details&quot;;
@@ -192,9 +197,46 @@ const name = prompt(zh ? &quot;给当前位置起个名字：&quot; : &quot;Name
 if (!name) return;
 const r5 = hist.slice(-5);
 const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
-spots.push({ name: `${name} · ${curDeg}°`, score: sm });
+const tStr = lastSnap ? ` (${lastSnap.enb ? &#x27;gNB&#x27; + lastSnap.enb + &#x27;/&#x27; : &#x27;&#x27;}PCI ${lastSnap.pci || &#x27;-&#x27;})` : &quot;&quot;;
+spots.push({ name: `${name} · ${curDeg}°${tStr}`, score: sm });
 spots.sort((a, b) =&gt; b.score - a.score);
 renderSpots();
+};
+document.getElementById(&quot;wb-step&quot;).onclick = () =&gt; {
+const zh = lang === &quot;zh&quot;, box = document.getElementById(&quot;wb-tool&quot;);
+box.style.display = &quot;block&quot;;
+let left = 4;
+box.textContent = zh ? `🚶 请放下手机/路由器并退后 1.5 米 (${left}s)...` : `🚶 Put router down &amp; step 1.5m away (${left}s)...`;
+const iv = setInterval(() =&gt; {
+left--;
+if (left &gt; 0) box.textContent = zh ? `🚶 请保持退后 1.5 米 (${left}s)...` : `🚶 Stay 1.5m away (${left}s)...`;
+else {
+clearInterval(iv);
+box.textContent = zh ? &quot;⏳ 正在无遮挡纯净采样 (6s)...&quot; : &quot;⏳ Capturing 3 clean body-free readings (6s)...&quot;;
+setTimeout(() =&gt; {
+const r3 = hist.slice(-3);
+const av = r3.length ? Math.round(r3.reduce((a, x) =&gt; a + x.score, 0) / r3.length) : &quot;--&quot;;
+beep(typeof av === &quot;number&quot; ? av : 80);
+box.innerHTML = zh ? `✅ &lt;b&gt;免人体遮挡纯净分：${av}/100&lt;/b&gt;（RSRP ${lastSnap?.rsrp ?? &#x27;-&#x27;} dBm · SINR ${lastSnap?.sinr ?? &#x27;-&#x27;} dB）` : `✅ &lt;b&gt;Clean Body-Free Score: ${av}/100&lt;/b&gt; (RSRP ${lastSnap?.rsrp ?? &#x27;-&#x27;} dBm · SINR ${lastSnap?.sinr ?? &#x27;-&#x27;} dB)`;
+}, 6200);
+}
+}, 1000);
+};
+document.getElementById(&quot;wb-glass&quot;).onclick = () =&gt; {
+const zh = lang === &quot;zh&quot;, box = document.getElementById(&quot;wb-tool&quot;);
+box.style.display = &quot;block&quot;;
+if (!lastSnap) return;
+if (!glassC) {
+glassC = { rsrp: lastSnap.rsrp, sc: lastSnap.sm };
+box.textContent = zh ? `🪟 已记【关窗】：RSRP ${glassC.rsrp} dBm (${glassC.sc}分)。请打开窗户保持原位停 6 秒后再点一次「🪟 玻璃测试」完成对比！` : `🪟 CLOSED saved: RSRP ${glassC.rsrp} dBm (${glassC.sc}). Open window at same spot, wait 6s, then tap &#x27;🪟 Low-E Glass&#x27; again!`;
+} else {
+glassO = { rsrp: lastSnap.rsrp, sc: lastSnap.sm };
+const dr = (glassO.rsrp != null &amp;&amp; glassC.rsrp != null) ? glassO.rsrp - glassC.rsrp : 0, ds = glassO.sc - glassC.sc;
+box.innerHTML = (dr &gt;= 8 || ds &gt;= 12)
+? (zh ? `🚨 &lt;b&gt;确诊 Low-E 镀膜玻璃！&lt;/b&gt;开窗暴涨 +${dr} dB (+${ds}分)，请换未镀膜窗或用室外 CPE。` : `🚨 &lt;b&gt;Low-E Metallic Glass Confirmed!&lt;/b&gt; +${dr} dB (+${ds} pts) when open — try uncoated window or outdoor CPE.`)
+: (zh ? `✅ &lt;b&gt;玻璃透波正常&lt;/b&gt;（开窗变化 ${dr &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${dr} dB / ${ds &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${ds}分），可放心关窗摆放。` : `✅ &lt;b&gt;RF-Friendly Glass&lt;/b&gt; (${dr &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${dr} dB / ${ds &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${ds} pts) — safe to keep closed.`);
+glassC = null; glassO = null;
+}
 };
 const drawSnap = (x) =&gt; {
 const zh = lang === &quot;zh&quot;;
@@ -222,6 +264,8 @@ if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：外网无全局 IPv6
 if (x.bler !== null &amp;&amp; x.bler &gt;= 10) warns.push(zh ? `🚨 误块率过高 (${x.bler}%)：频繁丢包重传（总分≤48）` : `🚨 Severe BLER (${x.bler}%): heavy retransmissions (capped ≤48)`);
 if (x.sinr !== null &amp;&amp; x.sinr &lt;= 0) warns.push(zh ? `🚨 噪声压过信号 (SINR ${x.sinr} dB)：总分≤42` : `🚨 Noise exceeds signal (SINR ${x.sinr} dB): capped ≤42`);
 if (x.rsrp !== null &amp;&amp; x.rsrp &lt;= -108) warns.push(zh ? `🚨 信号濒临断线 (${x.rsrp} dBm)：总分≤40` : `🚨 Near-disconnect signal (${x.rsrp} dBm): capped ≤40`);
+if (x.isNsa &amp;&amp; ((x.ancRsrp !== null &amp;&amp; x.ancRsrp &lt;= -105) || (x.ancSinr !== null &amp;&amp; x.ancSinr &lt;= 0))) warns.push(zh ? `🚨 5G NSA 4G 锚点过弱 (${x.ancRsrp} dBm / SINR ${x.ancSinr} dB)：总分≤58` : `🚨 Weak 5G NSA 4G Anchor (${x.ancRsrp} dBm): capped ≤58`);
+if (x.stopLoss) warns.push(zh ? &quot;🛑 室内物理极限：若全屋开窗均如此弱，建议上外置 4×4 天线/室外 CPE 或换运营商卡&quot; : &quot;🛑 Indoor physical limit: if all open windows stay this weak, use external 4×4 antenna/outdoor CPE or another carrier&quot;);
 if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身偏热 ${x.temp}°C，避开阳光直晒防止降速` : `🔥 Warm (${x.temp}°C) — keep shaded &amp; ventilated to prevent throttling`);
 if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内基站跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} flips in 30s)`);
 document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
@@ -234,8 +278,8 @@ document.getElementById(&quot;wb-qoe&quot;).textContent = x.sc &gt;= 80
 : (zh ? &quot;✨ 体感：偏慢或不稳定，请挪到窗边高处或先解决红色告警&quot; : &quot;✨ Feel: Slow/unstable — move near a window or fix red alerts&quot;);
 document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次稳定均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
 document.getElementById(&quot;wb-tech&quot;).innerHTML = zh
-? `&lt;b&gt;制式带宽：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz) — 车道越宽上限越高&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，决定上传防卡顿）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / BLER：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;}（双流翻倍）· 误块 ${x.bler ?? &quot;-&quot;}%（目标0%）&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
-: `&lt;b&gt;Carrier:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz) — wider = higher speed ceiling&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; drives upload headroom)&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / BLER:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} (2+ = parallel streams) · BLER ${x.bler ?? &quot;-&quot;}% (aim 0%)&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
+? `&lt;b&gt;制式基站：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz${x.caBw ? &#x27;+CA &#x27; + x.caBw + &#x27;M&#x27; : &#x27;&#x27;}) · gNB ${x.enb || &#x27;-&#x27;} / PCI ${x.pci || &#x27;-&#x27;}${x.isNsa ? &#x27; · 4G锚点 &#x27; + x.ancRsrp + &#x27;dBm&#x27; : &#x27;&#x27;}&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，雨衰余量 ${x.rsrp != null ? (x.rsrp + 95) + &#x27;dB&#x27; : &#x27;-&#x27;}）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / 上行：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;} · 误块 ${x.bler ?? &quot;-&quot;}% · UL_MCS ${x.ulMcs ?? &quot;-&quot;}&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
+: `&lt;b&gt;Tower &amp;amp; Band:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz${x.caBw ? &#x27;+CA &#x27; + x.caBw + &#x27;M&#x27; : &#x27;&#x27;}) · gNB ${x.enb || &#x27;-&#x27;} / PCI ${x.pci || &#x27;-&#x27;}${x.isNsa ? &#x27; · 4G Anchor &#x27; + x.ancRsrp + &#x27;dBm&#x27; : &#x27;&#x27;}&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; fade margin ${x.rsrp != null ? (x.rsrp + 95) + &#x27;dB&#x27; : &#x27;-&#x27;})&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / Uplink:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} · BLER ${x.bler ?? &quot;-&quot;}% · UL_MCS ${x.ulMcs ?? &quot;-&quot;}&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
 };
 let pciWin = [], sinrWin = [];
 const poll = async () =&gt; {
@@ -244,10 +288,14 @@ const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(1
 if (!net.success) throw new Error(&quot;Session expired&quot;);
 const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
 const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 15);
-const caActive = (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
+const caBw = num(net.ca_bandwidth) || 0;
+const caActive = caBw &gt; 0 || (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
 const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
+const ancRsrp = is5g ? num(net.RSRP) : null, ancSinr = is5g ? num(net.SINR) : null;
+const isNsa = mode.toUpperCase().includes(&quot;NSA&quot;) || (is5g &amp;&amp; ancRsrp !== null);
 const rsrqRaw = num(is5g ? net.RSRQ_5G : net.RSRQ), rsrq = (rsrqRaw !== null &amp;&amp; rsrqRaw &gt;= -43 &amp;&amp; rsrqRaw &lt;= 0) ? rsrqRaw : null, rank = num(is5g ? net.rank_5g : net.rank_4g);
-const bler = num(is5g ? net.bler_5g : net.bler_4g), pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;);
+const bler = num(is5g ? net.bler_5g : net.bler_4g), ulMcs = num(is5g ? net.ul_mcs_5g : net.ul_mcs);
+const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), enb = String((is5g ? net.ENODEBID_5G : net.ENODEBID) || &quot;&quot;);
 const freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;), band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
 let strongCo = null;
 String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
@@ -272,9 +320,10 @@ if (sinrWin.length &gt;= 3) {
 const avg = sinrWin.reduce((a, b) =&gt; a + b, 0) / sinrWin.length;
 sinrStd = Math.sqrt(sinrWin.reduce((a, b) =&gt; a + (b - avg) * (b - avg), 0) / sinrWin.length);
 }
-let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, bw)) / 100) + (mode.toUpperCase().includes(&quot;SA&quot;) ? 0.03 : 0))
-: Math.min(0.62, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(40, bw)) / 20));
-if (caActive) bwF = Math.min(1, bwF + 0.08);
+const effBw = bw + (caBw &gt; 0 ? caBw : (caActive ? 20 : 0));
+let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, effBw)) / 100) + ((mode.toUpperCase().includes(&quot;SA&quot;) &amp;&amp; !isNsa) ? 0.03 : 0))
+: Math.min(0.66, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(60, effBw)) / 20));
+if (caActive || caBw &gt; 0) bwF = Math.min(1, bwF + (is5g ? 0.08 : 0.06));
 const rkF = rank === null ? 0.85 : rank &gt;= 4 ? 1.0 : rank === 2 ? 0.93 : rank === 1 ? 0.66 : 0.35;
 const blF = bler === null ? 0.96 : Math.max(0.30, 1 - (Math.max(0, bler) / 100) * 2.2);
 const capPts = 54 * bwF * (0.18 + 0.82 * shannonSinr(sinr)) * rkF * blF;
@@ -288,14 +337,16 @@ if (bler !== null &amp;&amp; bler &gt;= 10) sc = Math.min(sc, 48);
 if (sinr !== null &amp;&amp; sinr &lt;= 0) sc = Math.min(sc, 42);
 if (rsrp !== null &amp;&amp; rsrp &lt;= -108) sc = Math.min(sc, 40);
 if (temp !== null &amp;&amp; temp &gt;= 85) sc = Math.min(sc, 65);
+if (isNsa &amp;&amp; ((ancRsrp !== null &amp;&amp; ancRsrp &lt;= -105) || (ancSinr !== null &amp;&amp; ancSinr &lt;= 0))) sc = Math.min(sc, 58);
 sc = Math.max(0, Math.min(100, Math.round(sc)));
+const stopLoss = (rsrp !== null &amp;&amp; rsrp &lt;= -100) || (sinr !== null &amp;&amp; sinr &lt;= 3 &amp;&amp; rsrp !== null &amp;&amp; rsrp &lt;= -95);
 hist.push({ score: sc });
 if (hist.length &gt; 20) hist.shift();
 const r5 = hist.slice(-5);
 const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
 if (hist.length &gt;= 3 &amp;&amp; sm &gt; best) { best = sm; bestName = `Prev (${curDeg}°)`; }
 beep(sc);
-lastSnap = { sc, sm, mode, band, bw, pci, rsrp, sinr, rank, bler, gap, temp, cpu, v6Blackhole, flips };
+lastSnap = { sc, sm, mode, isNsa, band, bw, caBw, pci, enb, rsrp, sinr, ancRsrp, ancSinr, rank, bler, ulMcs, gap, temp, cpu, v6Blackhole, flips, stopLoss };
 drawSnap(lastSnap);
 } catch (e) {
 document.getElementById(&quot;wb-verdict&quot;).textContent = &quot;Error: &quot; + e.message;
@@ -346,7 +397,7 @@ return 0.87 + 0.13 * ((x + 78) / 8);
 };
 let lang = localStorage.getItem(&quot;wb_lang&quot;) || &quot;en&quot;;
 let beepOn = false, audioCtx = null, timer = null;
-let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null;
+let hist = [], best = -1, bestName = &quot;Spot&quot;, spots = [], compass = {}, curDeg = 0, lastSnap = null, glassC = null, glassO = null;
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 const col = (s) =&gt; (s &gt;= 80 ? &quot;#22c55e&quot; : s &gt;= 68 ? &quot;#38bdf8&quot; : s &gt;= 52 ? &quot;#f59e0b&quot; : &quot;#ef4444&quot;);
 const beep = (sc) =&gt; {
@@ -383,10 +434,13 @@ root.innerHTML = `
 &lt;div id=&quot;wb-grade&quot; style=&quot;font-size:15px;font-weight:800;margin-top:4px;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-qoe&quot; style=&quot;font-size:12px;color:#e2e8f0;background:#18233d;padding:7px 10px;border-radius:9px;margin-top:6px;&quot;&gt;--&lt;/div&gt;
 &lt;div id=&quot;wb-smooth&quot; style=&quot;font-size:12px;color:#94a3b8;margin-top:6px;&quot;&gt;&lt;/div&gt;
-&lt;div style=&quot;display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
-&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
-&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;div style=&quot;display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap;&quot;&gt;
+&lt;button id=&quot;wb-mark&quot; style=&quot;background:#16a34a;color:#fff;border:none;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;&quot;&gt;📍 Save Spot&lt;/button&gt;
+&lt;button id=&quot;wb-beep&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;&quot;&gt;🔇 Beep: Off&lt;/button&gt;
+&lt;button id=&quot;wb-step&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;&quot;&gt;🚶 6s Step-Back&lt;/button&gt;
+&lt;button id=&quot;wb-glass&quot; style=&quot;background:#18233d;color:#fff;border:1px solid #334155;border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;&quot;&gt;🪟 Low-E Glass&lt;/button&gt;
 &lt;/div&gt;
+&lt;div id=&quot;wb-tool&quot; style=&quot;display:none;margin-top:8px;background:#18233d;border:1px solid #253459;border-radius:10px;padding:8px 10px;font-size:12px;text-align:left;color:#cbd5e1;&quot;&gt;&lt;/div&gt;
 &lt;/div&gt;
 &lt;div style=&quot;background:#11192d;border:1px solid #253459;border-radius:14px;padding:12px;margin-bottom:10px;&quot;&gt;
 &lt;div id=&quot;wb-dir-title&quot; style=&quot;font-weight:800;font-size:13px;margin-bottom:6px;&quot;&gt;🧭 360° Orientation Score&lt;/div&gt;
@@ -408,10 +462,12 @@ document.getElementById(&quot;wb-lang&quot;).textContent = zh ? &quot;EN&quot; :
 document.getElementById(&quot;wb-sub&quot;).textContent = zh ? &quot;FWA 分数寻位&quot; : &quot;FWA Score&quot;;
 document.getElementById(&quot;wb-close&quot;).textContent = zh ? &quot;关闭&quot; : &quot;Close&quot;;
 document.getElementById(&quot;wb-guide&quot;).innerHTML = zh
-? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 放窗边高处停稳 6 秒看分数 → ② 顺时针每转 45° 停 6 秒点下方朝向格找 👑 最高分 → ③ 点「📍 记录此位置」再换窗对比！&quot;
-: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place high near a window &amp;amp; wait 6s → ② Rotate 45° clockwise, wait 6s &amp;amp; tap angle buttons to find 👑 best angle → ③ Tap &#x27;📍 Save Spot&#x27; &amp;amp; compare rooms!&quot;;
+? &quot;&lt;strong&gt;操作 3 步：&lt;/strong&gt;① 竖直放窗边高处（离窗框≥15cm）点「🚶 退后采样」→ ② 顺时针转 45° 找 👑 最高分再左右微移 5cm → ③ 用「🪟 玻璃测试」排雷并记录对比！&quot;
+: &quot;&lt;strong&gt;3 Easy Steps:&lt;/strong&gt; ① Place upright near window (≥15cm from metal frame) &amp;amp; tap &#x27;🚶 Step-Back&#x27; → ② Spin 45° for 👑 angle &amp;amp; micro-shift ±5cm → ③ Check &#x27;🪟 Low-E Glass&#x27; &amp;amp; Save Spot!&quot;;
 document.getElementById(&quot;wb-mark&quot;).textContent = zh ? &quot;📍 记录此位置&quot; : &quot;📍 Save Spot&quot;;
 document.getElementById(&quot;wb-beep&quot;).textContent = beepOn ? (zh ? &quot;🔊 听声: 开&quot; : &quot;🔊 Beep: On&quot;) : (zh ? &quot;🔇 听声: 关&quot; : &quot;🔇 Beep: Off&quot;);
+document.getElementById(&quot;wb-step&quot;).textContent = zh ? &quot;🚶 退后采样&quot; : &quot;🚶 Step-Back&quot;;
+document.getElementById(&quot;wb-glass&quot;).textContent = zh ? &quot;🪟 玻璃测试&quot; : &quot;🪟 Low-E Glass&quot;;
 document.getElementById(&quot;wb-dir-title&quot;).textContent = zh ? &quot;🧭 360° 朝向打分（顺时针转 45° 停 6 秒点一格）&quot; : &quot;🧭 360° Orientation Score (Rotate 45°, wait 6s, tap)&quot;;
 document.getElementById(&quot;wb-sp-title&quot;).textContent = zh ? &quot;🏆 位置分数排行榜&quot; : &quot;🏆 Saved Spots (Ranked by Score)&quot;;
 document.getElementById(&quot;wb-tech-lbl&quot;).textContent = zh ? &quot;🔬 指标白话解释与底层参数&quot; : &quot;🔬 What Metrics Mean &amp; Technical Details&quot;;
@@ -460,9 +516,46 @@ const name = prompt(zh ? &quot;给当前位置起个名字：&quot; : &quot;Name
 if (!name) return;
 const r5 = hist.slice(-5);
 const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
-spots.push({ name: `${name} · ${curDeg}°`, score: sm });
+const tStr = lastSnap ? ` (${lastSnap.enb ? &#x27;gNB&#x27; + lastSnap.enb + &#x27;/&#x27; : &#x27;&#x27;}PCI ${lastSnap.pci || &#x27;-&#x27;})` : &quot;&quot;;
+spots.push({ name: `${name} · ${curDeg}°${tStr}`, score: sm });
 spots.sort((a, b) =&gt; b.score - a.score);
 renderSpots();
+};
+document.getElementById(&quot;wb-step&quot;).onclick = () =&gt; {
+const zh = lang === &quot;zh&quot;, box = document.getElementById(&quot;wb-tool&quot;);
+box.style.display = &quot;block&quot;;
+let left = 4;
+box.textContent = zh ? `🚶 请放下手机/路由器并退后 1.5 米 (${left}s)...` : `🚶 Put router down &amp; step 1.5m away (${left}s)...`;
+const iv = setInterval(() =&gt; {
+left--;
+if (left &gt; 0) box.textContent = zh ? `🚶 请保持退后 1.5 米 (${left}s)...` : `🚶 Stay 1.5m away (${left}s)...`;
+else {
+clearInterval(iv);
+box.textContent = zh ? &quot;⏳ 正在无遮挡纯净采样 (6s)...&quot; : &quot;⏳ Capturing 3 clean body-free readings (6s)...&quot;;
+setTimeout(() =&gt; {
+const r3 = hist.slice(-3);
+const av = r3.length ? Math.round(r3.reduce((a, x) =&gt; a + x.score, 0) / r3.length) : &quot;--&quot;;
+beep(typeof av === &quot;number&quot; ? av : 80);
+box.innerHTML = zh ? `✅ &lt;b&gt;免人体遮挡纯净分：${av}/100&lt;/b&gt;（RSRP ${lastSnap?.rsrp ?? &#x27;-&#x27;} dBm · SINR ${lastSnap?.sinr ?? &#x27;-&#x27;} dB）` : `✅ &lt;b&gt;Clean Body-Free Score: ${av}/100&lt;/b&gt; (RSRP ${lastSnap?.rsrp ?? &#x27;-&#x27;} dBm · SINR ${lastSnap?.sinr ?? &#x27;-&#x27;} dB)`;
+}, 6200);
+}
+}, 1000);
+};
+document.getElementById(&quot;wb-glass&quot;).onclick = () =&gt; {
+const zh = lang === &quot;zh&quot;, box = document.getElementById(&quot;wb-tool&quot;);
+box.style.display = &quot;block&quot;;
+if (!lastSnap) return;
+if (!glassC) {
+glassC = { rsrp: lastSnap.rsrp, sc: lastSnap.sm };
+box.textContent = zh ? `🪟 已记【关窗】：RSRP ${glassC.rsrp} dBm (${glassC.sc}分)。请打开窗户保持原位停 6 秒后再点一次「🪟 玻璃测试」完成对比！` : `🪟 CLOSED saved: RSRP ${glassC.rsrp} dBm (${glassC.sc}). Open window at same spot, wait 6s, then tap &#x27;🪟 Low-E Glass&#x27; again!`;
+} else {
+glassO = { rsrp: lastSnap.rsrp, sc: lastSnap.sm };
+const dr = (glassO.rsrp != null &amp;&amp; glassC.rsrp != null) ? glassO.rsrp - glassC.rsrp : 0, ds = glassO.sc - glassC.sc;
+box.innerHTML = (dr &gt;= 8 || ds &gt;= 12)
+? (zh ? `🚨 &lt;b&gt;确诊 Low-E 镀膜玻璃！&lt;/b&gt;开窗暴涨 +${dr} dB (+${ds}分)，请换未镀膜窗或用室外 CPE。` : `🚨 &lt;b&gt;Low-E Metallic Glass Confirmed!&lt;/b&gt; +${dr} dB (+${ds} pts) when open — try uncoated window or outdoor CPE.`)
+: (zh ? `✅ &lt;b&gt;玻璃透波正常&lt;/b&gt;（开窗变化 ${dr &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${dr} dB / ${ds &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${ds}分），可放心关窗摆放。` : `✅ &lt;b&gt;RF-Friendly Glass&lt;/b&gt; (${dr &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${dr} dB / ${ds &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;}${ds} pts) — safe to keep closed.`);
+glassC = null; glassO = null;
+}
 };
 const drawSnap = (x) =&gt; {
 const zh = lang === &quot;zh&quot;;
@@ -490,6 +583,8 @@ if (x.v6Blackhole) warns.push(zh ? &quot;🚨 IPv6 黑洞：外网无全局 IPv6
 if (x.bler !== null &amp;&amp; x.bler &gt;= 10) warns.push(zh ? `🚨 误块率过高 (${x.bler}%)：频繁丢包重传（总分≤48）` : `🚨 Severe BLER (${x.bler}%): heavy retransmissions (capped ≤48)`);
 if (x.sinr !== null &amp;&amp; x.sinr &lt;= 0) warns.push(zh ? `🚨 噪声压过信号 (SINR ${x.sinr} dB)：总分≤42` : `🚨 Noise exceeds signal (SINR ${x.sinr} dB): capped ≤42`);
 if (x.rsrp !== null &amp;&amp; x.rsrp &lt;= -108) warns.push(zh ? `🚨 信号濒临断线 (${x.rsrp} dBm)：总分≤40` : `🚨 Near-disconnect signal (${x.rsrp} dBm): capped ≤40`);
+if (x.isNsa &amp;&amp; ((x.ancRsrp !== null &amp;&amp; x.ancRsrp &lt;= -105) || (x.ancSinr !== null &amp;&amp; x.ancSinr &lt;= 0))) warns.push(zh ? `🚨 5G NSA 4G 锚点过弱 (${x.ancRsrp} dBm / SINR ${x.ancSinr} dB)：总分≤58` : `🚨 Weak 5G NSA 4G Anchor (${x.ancRsrp} dBm): capped ≤58`);
+if (x.stopLoss) warns.push(zh ? &quot;🛑 室内物理极限：若全屋开窗均如此弱，建议上外置 4×4 天线/室外 CPE 或换运营商卡&quot; : &quot;🛑 Indoor physical limit: if all open windows stay this weak, use external 4×4 antenna/outdoor CPE or another carrier&quot;);
 if (x.temp !== null &amp;&amp; x.temp &gt;= 75) warns.push(zh ? `🔥 机身偏热 ${x.temp}°C，避开阳光直晒防止降速` : `🔥 Warm (${x.temp}°C) — keep shaded &amp; ventilated to prevent throttling`);
 if (x.flips &gt;= 2) warns.push(zh ? `⚠️ 30s 内基站跳变 ${x.flips} 次（乒乓切换）` : `⚠️ Ping-pong handover (${x.flips} flips in 30s)`);
 document.getElementById(&quot;wb-warn&quot;).innerHTML = warns.map((w) =&gt; `&lt;div style=&quot;background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:10px;margin-bottom:8px;font-size:12px;&quot;&gt;${w}&lt;/div&gt;`).join(&quot;&quot;);
@@ -502,8 +597,8 @@ document.getElementById(&quot;wb-qoe&quot;).textContent = x.sc &gt;= 80
 : (zh ? &quot;✨ 体感：偏慢或不稳定，请挪到窗边高处或先解决红色告警&quot; : &quot;✨ Feel: Slow/unstable — move near a window or fix red alerts&quot;);
 document.getElementById(&quot;wb-smooth&quot;).textContent = zh ? `5次稳定均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
 document.getElementById(&quot;wb-tech&quot;).innerHTML = zh
-? `&lt;b&gt;制式带宽：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz) — 车道越宽上限越高&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，决定上传防卡顿）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / BLER：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;}（双流翻倍）· 误块 ${x.bler ?? &quot;-&quot;}%（目标0%）&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
-: `&lt;b&gt;Carrier:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz) — wider = higher speed ceiling&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; drives upload headroom)&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / BLER:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} (2+ = parallel streams) · BLER ${x.bler ?? &quot;-&quot;}% (aim 0%)&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
+? `&lt;b&gt;制式基站：&lt;/b&gt;${x.mode} ${x.band} (${x.bw}MHz${x.caBw ? &#x27;+CA &#x27; + x.caBw + &#x27;M&#x27; : &#x27;&#x27;}) · gNB ${x.enb || &#x27;-&#x27;} / PCI ${x.pci || &#x27;-&#x27;}${x.isNsa ? &#x27; · 4G锚点 &#x27; + x.ancRsrp + &#x27;dBm&#x27; : &#x27;&#x27;}&lt;br/&gt;&lt;b&gt;RSRP (强度)：&lt;/b&gt;${x.rsrp ?? &quot;-&quot;} dBm（目标&gt;-80，雨衰余量 ${x.rsrp != null ? (x.rsrp + 95) + &#x27;dB&#x27; : &#x27;-&#x27;}）&lt;br/&gt;&lt;b&gt;SINR (纯净度)：&lt;/b&gt;${x.sinr ?? &quot;-&quot;} dB（目标≥15，最核心速度指标）&lt;br/&gt;&lt;b&gt;MIMO / 上行：&lt;/b&gt;Rank ${x.rank ?? &quot;-&quot;} · 误块 ${x.bler ?? &quot;-&quot;}% · UL_MCS ${x.ulMcs ?? &quot;-&quot;}&lt;br/&gt;&lt;b&gt;同频隔离 / 散热：&lt;/b&gt;邻区差 ${x.gap ?? &quot;-&quot;} dB（≥10佳）· 温度 ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`
+: `&lt;b&gt;Tower &amp;amp; Band:&lt;/b&gt; ${x.mode} ${x.band} (${x.bw}MHz${x.caBw ? &#x27;+CA &#x27; + x.caBw + &#x27;M&#x27; : &#x27;&#x27;}) · gNB ${x.enb || &#x27;-&#x27;} / PCI ${x.pci || &#x27;-&#x27;}${x.isNsa ? &#x27; · 4G Anchor &#x27; + x.ancRsrp + &#x27;dBm&#x27; : &#x27;&#x27;}&lt;br/&gt;&lt;b&gt;RSRP (Power):&lt;/b&gt; ${x.rsrp ?? &quot;-&quot;} dBm (aim &gt;-80; fade margin ${x.rsrp != null ? (x.rsrp + 95) + &#x27;dB&#x27; : &#x27;-&#x27;})&lt;br/&gt;&lt;b&gt;SINR (Clarity):&lt;/b&gt; ${x.sinr ?? &quot;-&quot;} dB (aim ≥15; #1 speed &amp;amp; low-lag driver)&lt;br/&gt;&lt;b&gt;MIMO / Uplink:&lt;/b&gt; Rank ${x.rank ?? &quot;-&quot;} · BLER ${x.bler ?? &quot;-&quot;}% · UL_MCS ${x.ulMcs ?? &quot;-&quot;}&lt;br/&gt;&lt;b&gt;Isolation / Heat:&lt;/b&gt; Co-Ch Gap ${x.gap ?? &quot;-&quot;} dB (≥10 clean) · Temp ${x.temp ?? &quot;-&quot;}°C · CPU ${x.cpu ?? &quot;-&quot;}%`;
 };
 let pciWin = [], sinrWin = [];
 const poll = async () =&gt; {
@@ -512,10 +607,14 @@ const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(1
 if (!net.success) throw new Error(&quot;Session expired&quot;);
 const mode = String(net.network_type_str || &quot;&quot;), is5g = mode.toUpperCase().includes(&quot;5G&quot;) || !!net.RSRP_5G;
 const bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 15);
-const caActive = (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
+const caBw = num(net.ca_bandwidth) || 0;
+const caActive = caBw &gt; 0 || (String(net.ca_state || &quot;&quot;).trim() !== &quot;&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;0&quot; &amp;&amp; String(net.ca_state || &quot;&quot;).trim() !== &quot;-&quot;) || !!String(net.CA_COMBINATION || &quot;&quot;).trim();
 const rsrp = num(is5g ? net.RSRP_5G : net.RSRP), sinr = num(is5g ? net.SINR_5G : net.SINR);
+const ancRsrp = is5g ? num(net.RSRP) : null, ancSinr = is5g ? num(net.SINR) : null;
+const isNsa = mode.toUpperCase().includes(&quot;NSA&quot;) || (is5g &amp;&amp; ancRsrp !== null);
 const rsrqRaw = num(is5g ? net.RSRQ_5G : net.RSRQ), rsrq = (rsrqRaw !== null &amp;&amp; rsrqRaw &gt;= -43 &amp;&amp; rsrqRaw &lt;= 0) ? rsrqRaw : null, rank = num(is5g ? net.rank_5g : net.rank_4g);
-const bler = num(is5g ? net.bler_5g : net.bler_4g), pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;);
+const bler = num(is5g ? net.bler_5g : net.bler_4g), ulMcs = num(is5g ? net.ul_mcs_5g : net.ul_mcs);
+const pci = String((is5g ? net.PCI_5G : net.PCI) || &quot;&quot;), enb = String((is5g ? net.ENODEBID_5G : net.ENODEBID) || &quot;&quot;);
 const freq = String((is5g ? net.FREQ_5G : net.FREQ) || &quot;&quot;), band = (is5g ? &quot;n&quot; + (net.currentband_5g || &quot;&quot;) : &quot;B&quot; + (net.currentband || &quot;&quot;));
 let strongCo = null;
 String((is5g ? nb.nr_info : nb.lte_info) || &quot;&quot;).split(&quot;;&quot;).forEach((e) =&gt; {
@@ -540,9 +639,10 @@ if (sinrWin.length &gt;= 3) {
 const avg = sinrWin.reduce((a, b) =&gt; a + b, 0) / sinrWin.length;
 sinrStd = Math.sqrt(sinrWin.reduce((a, b) =&gt; a + (b - avg) * (b - avg), 0) / sinrWin.length);
 }
-let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, bw)) / 100) + (mode.toUpperCase().includes(&quot;SA&quot;) ? 0.03 : 0))
-: Math.min(0.62, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(40, bw)) / 20));
-if (caActive) bwF = Math.min(1, bwF + 0.08);
+const effBw = bw + (caBw &gt; 0 ? caBw : (caActive ? 20 : 0));
+let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, effBw)) / 100) + ((mode.toUpperCase().includes(&quot;SA&quot;) &amp;&amp; !isNsa) ? 0.03 : 0))
+: Math.min(0.66, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(60, effBw)) / 20));
+if (caActive || caBw &gt; 0) bwF = Math.min(1, bwF + (is5g ? 0.08 : 0.06));
 const rkF = rank === null ? 0.85 : rank &gt;= 4 ? 1.0 : rank === 2 ? 0.93 : rank === 1 ? 0.66 : 0.35;
 const blF = bler === null ? 0.96 : Math.max(0.30, 1 - (Math.max(0, bler) / 100) * 2.2);
 const capPts = 54 * bwF * (0.18 + 0.82 * shannonSinr(sinr)) * rkF * blF;
@@ -556,14 +656,16 @@ if (bler !== null &amp;&amp; bler &gt;= 10) sc = Math.min(sc, 48);
 if (sinr !== null &amp;&amp; sinr &lt;= 0) sc = Math.min(sc, 42);
 if (rsrp !== null &amp;&amp; rsrp &lt;= -108) sc = Math.min(sc, 40);
 if (temp !== null &amp;&amp; temp &gt;= 85) sc = Math.min(sc, 65);
+if (isNsa &amp;&amp; ((ancRsrp !== null &amp;&amp; ancRsrp &lt;= -105) || (ancSinr !== null &amp;&amp; ancSinr &lt;= 0))) sc = Math.min(sc, 58);
 sc = Math.max(0, Math.min(100, Math.round(sc)));
+const stopLoss = (rsrp !== null &amp;&amp; rsrp &lt;= -100) || (sinr !== null &amp;&amp; sinr &lt;= 3 &amp;&amp; rsrp !== null &amp;&amp; rsrp &lt;= -95);
 hist.push({ score: sc });
 if (hist.length &gt; 20) hist.shift();
 const r5 = hist.slice(-5);
 const sm = Math.round(r5.reduce((a, x) =&gt; a + x.score, 0) / r5.length);
 if (hist.length &gt;= 3 &amp;&amp; sm &gt; best) { best = sm; bestName = `Prev (${curDeg}°)`; }
 beep(sc);
-lastSnap = { sc, sm, mode, band, bw, pci, rsrp, sinr, rank, bler, gap, temp, cpu, v6Blackhole, flips };
+lastSnap = { sc, sm, mode, isNsa, band, bw, caBw, pci, enb, rsrp, sinr, ancRsrp, ancSinr, rank, bler, ulMcs, gap, temp, cpu, v6Blackhole, flips, stopLoss };
 drawSnap(lastSnap);
 } catch (e) {
 document.getElementById(&quot;wb-verdict&quot;).textContent = &quot;Error: &quot; + e.message;
