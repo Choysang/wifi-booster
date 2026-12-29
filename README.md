@@ -67,6 +67,17 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
    ```
 3. **Manual install**: Clone this repo and place the root directory (`SKILL.md`, `references/`, `scripts/`) in your Agent skills folder.
 
+## Usage
+
+### With an AI Agent (Natural Language)
+- *"Diagnose my home Wi-Fi and 5G CPE sequentially, find the real bottleneck without blaming Wi-Fi blindly, guide me step by step, and produce a before/after table."*
+- *"Help me find the best indoor window spot and orientation for my 5G FWA router using the score finder, and tune my Windows Wi-Fi safely."*
+- *"My upload saturates the network and causes lag spikes — run a Bufferbloat, RRUL, and dual-stack IPv6 blackhole audit."*
+
+### Standalone Quick Usage (No AI Needed)
+- **PC (Windows)**: Unzip `wifi-booster-PC-v2.0.zip` and double-click `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` (macOS/Linux: `python3 scripts/fwa_web_finder.py`). Open the LAN URL on your phone if on the same Wi-Fi.
+- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.0.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
+
 ---
 
 ## Privacy, Credentials & Data Boundaries
