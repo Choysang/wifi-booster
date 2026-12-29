@@ -4,7 +4,7 @@
 > **English (Default)** | [中文说明](#中文说明)
 
 An **evidence-first** home Wi-Fi, router, and 5G/4G FWA (CPE) diagnostic toolkit + cross-platform **AI Agent Skill**.  
-Now in **v2.1** with a **Physics-Grounded (Shannon Capacity + Water-Bucket Hard Caps) Score-First Visual FWA Signal Finder** that works on **both Mobile (iOS / Android) and PC (Windows / macOS / Linux)**, with 4-step guided prompts, plain-language metric explanations, 5s Real QoE calibration, and 1-click **EN / 中文** switching.
+Now in **v2.2** with a **Single-Entry One-Click All-in-One Launcher (`OneClick_WifiBooster.bat` / `OneClick_WifiBooster.sh`)** + **Physics-Grounded (Shannon Capacity + Water-Bucket Hard Caps) Visual FWA Signal Finder** + **Speedtest-Inspired 4-Stream Warm-Up-Trimmed Speedtest & Bufferbloat Grading (`A+ ~ F`)**, working on **both Mobile (iOS / Android) and PC (Windows / macOS / Linux)** with 1-click **EN / 中文** switching.
 
 ---
 
@@ -34,17 +34,21 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 
 | Package | File | Best For |
 |---|---|---|
-| **💻 PC Package** | [releases/wifi-booster-PC-v2.1.zip](releases/wifi-booster-PC-v2.1.zip) | Windows 1-click `.bat` suite (Visual Web FWA Finder v2.1 + Full 4-step Audit + 60s Auto-Rollback PC Tuner + Zero-Python Terminal Finder); macOS/Linux via `python3 scripts/fwa_web_finder.py` |
-| **📱 Mobile Package** | [releases/wifi-booster-Mobile-v2.1.zip](releases/wifi-booster-Mobile-v2.1.zip) | **iOS Safari & Android Chrome Zero-PC Bookmarklet** (runs same-origin on `192.168.8.1`, zero CORS, zero app install) + **Android Termux** full local web server |
+| **💻 PC Package** | [releases/wifi-booster-PC-v2.2.zip](releases/wifi-booster-PC-v2.2.zip) | **Single One-Click Entry (`OneClick_WifiBooster.bat` / `.sh`)**: auto-elevates once, runs before-audit → safe PC tuning (60s auto-rollback) + auto-opens mobile LAN port 8765 → auto-detects CPE & launches Visual FWA Score Finder → after-audit → auto-opens Before/After Visual HTML Report! |
+| **📱 Mobile Package** | [releases/wifi-booster-Mobile-v2.2.zip](releases/wifi-booster-Mobile-v2.2.zip) | **iOS Safari & Android Chrome Zero-PC Bookmarklet** (runs same-origin on `192.168.8.1`, zero CORS, zero app install) + **Android Termux** full local web server |
 
-### What Makes the v2.1 FWA Signal Score Finder Intuitive & Scientifically Sound?
+### What Makes the v2.2 One-Click Flow & FWA Signal Score Finder Different from Speedtest?
+- **True One-Click Lazy Mode**: No more choosing among 7 separate `.bat` files. Double-click **`OneClick_WifiBooster.bat`** (Windows) or run **`bash OneClick_WifiBooster.sh`** (macOS/Linux) — wait 5 seconds and all 5 phases run automatically end-to-end (press `F` for Finder-only or `R` for 1-click PC rollback right inside the same entry).
+- **Speedtest.net-Inspired Precision + Root-Cause Diagnostics**:
+  - Borrows the best of Speedtest/Waveform: **4-stream parallel download with 1.2s TCP slow-start warm-up trimming**, **Idle vs Loaded Latency**, and **Bufferbloat Letter Grades (`A+ ~ F`)**.
+  - Goes beyond Speedtest.net: Speedtest hits a carrier-local node (often ISP-prioritized) and only reports symptoms without explaining *why*; `wifi-booster` isolates **Wi-Fi vs WAN vs 5G RF vs IPv6 Blackhole vs Thermal Throttling**, guides physical CPE placement, tunes your PC safely, and proves the gain with a Before vs After HTML + Markdown report.
 - **Guided Every Step of the Way**: Interactive **4-Step Action Guide Bar** (`Place Near Window` → `Spin 45° & Tap Compass` → `Save & Compare Rooms` → `5s Real-Speed Proof`) + dynamic **"👉 Next action"** coaching + **"✨ Expected Experience"** plain-language summary.
-- **Physics-Grounded Scoring (`v2.1` Strong QoE Correlation)**:
-  - **Multiplicative Effective Capacity (0–54 pts)**: `Carrier Bandwidth (5G/4G MHz) × Shannon log2(1 + SNR_linear) × MIMO Rank × (1 − BLER)` — mirrors real 5G NR throughput scaling instead of naive linear addition.
+- **Physics-Grounded Scoring (Strong QoE Correlation)**:
+  - **Multiplicative Effective Capacity (0–54 pts)**: `Carrier Bandwidth (5G/4G MHz) × 3GPP 256QAM-Capped Shannon SINR (^0.65 QoE curve) × MIMO Rank × (1 − BLER)` — mirrors real 5G NR throughput scaling instead of naive linear addition.
   - **Non-Linear Uplink Margin (0–22 pts)**: Captures the sharp real-world RSRP cliff below `-95 dBm` that drives upload Bufferbloat.
   - **Load, Co-Channel Isolation & Stability (0–24 pts)**: RSRQ cell load + neighbor dominance gap + 30s anti-ping-pong stability.
   - **Water-Bucket Hard Caps**: Fatal issues immediately cap the headline score (`IPv6 blackhole ≤54`, `BLER ≥10% ≤48`, `SINR ≤0 dB ≤42`, `RSRP ≤-108 dBm ≤40`, `Modem Temp ≥85°C ≤65`) so a bad experience can never hide behind a green score.
-  - **5s Real QoE Calibration**: Verifies actual Cloudflare download + 1.1.1.1 ping/jitter/loss and explicitly flags **cell-tower congestion** when RF score ≥78 yet real speed <30 Mbps (plus reminds you to verify indoor 5 GHz Wi-Fi backhaul at your desk).
+  - **5s Real QoE Calibration**: Verifies actual 4-stream Cloudflare download + idle/loaded ping & Bufferbloat grade and explicitly flags **cell-tower congestion** when RF score ≥78 yet real speed <30 Mbps (plus reminds you to verify indoor 5 GHz Wi-Fi backhaul at your desk).
 - **Plain-Language Glossary for All 12 Factors** (tucked cleanly inside an expandable drawer with zero jargon barrier):
   1. Carrier Generation & Bandwidth (`5G SA/NSA` vs `4G`, `100 MHz` vs `20 MHz`, CA) — prevents narrow 4G from falsely outscoring 5G n78
   2. Signal Power (`RSRP`)
@@ -80,8 +84,8 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 - *"My upload saturates the network and causes lag spikes — run a Bufferbloat, RRUL, and dual-stack IPv6 blackhole audit."*
 
 ### Standalone Quick Usage (No AI Needed)
-- **PC (Windows)**: Unzip `wifi-booster-PC-v2.1.zip` and double-click `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` (macOS/Linux: `python3 scripts/fwa_web_finder.py`). Open the LAN URL on your phone if on the same Wi-Fi.
-- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.1.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
+- **PC (Windows — True 1-Click)**: Unzip `wifi-booster-PC-v2.2.zip` and double-click **`OneClick_WifiBooster.bat`** (wait 5s to auto-run all 5 steps; press `F` for FWA Finder only or `R` to rollback). macOS/Linux: `bash OneClick_WifiBooster.sh`.
+- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.2.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
 
 ---
 
@@ -116,11 +120,10 @@ python3 -m unittest discover -s tests -v   # macOS / Linux
 `wifi-booster` 是一套**证据优先**的家庭 Wi-Fi、路由器与 5G/4G 插卡 CPE（FWA）诊断优化工具集 + 标准 AI Agent Skill，支持 **默认英文 + 一键切换中/英双语（`EN / 中文`）**。
 
 ### 分别打包好的独立压缩包（下载解压即用）
-- **电脑端完整包**：[releases/wifi-booster-PC-v2.1.zip](releases/wifi-booster-PC-v2.1.zip)
-  - 双击 `launchers\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat` 启动可视化网页版（支持电脑本机 + 手机同 Wi-Fi 打开；若防火墙拦截可右键管理员运行 `7_允许手机局域网访问8765端口`）
-  - 内置 4 步交互式操作引导条、v2.1 香农容量+木桶短板硬封顶打分、12 项白话指标解释、5 秒实测体感分校核（自动识别高信号低网速的基站拥堵），以及严格串行 4 步诊断与 60 秒断网自动回滚网卡调优
-- **手机端独立包**：[releases/wifi-booster-Mobile-v2.1.zip](releases/wifi-booster-Mobile-v2.1.zip)
-  - **iOS / Android 零电脑零 App 书签版**：打开 `mobile-setup-guide.html` 一键复制书签代码，登录 `http://192.168.8.1` 后点书签即弹出全屏 v2.1 分数寻位仪 + 3 步操作引导 + 白话指标解释 + 360° 朝向罗盘 + 音频蜂鸣（同源无 CORS、不存密码）
+- **电脑端一键懒人包**：[releases/wifi-booster-PC-v2.2.zip](releases/wifi-booster-PC-v2.2.zip)
+  - 解压后只看**唯一入口 `OneClick_WifiBooster.bat`**（macOS/Linux 运行 `bash OneClick_WifiBooster.sh`），双击一次、5 秒自动启动全量 5 步一条龙：**改前串行基线诊断 → 电脑安全调优（含 60 秒断网自动回滚 + 自动放行手机端口 8765）→ 自动识别 5G/4G CPE 打开可视化分数寻位仪并给出最优信道建议 → 改后同口径复测 → 自动弹出改前/改后网页对比报告**！同一入口内按 `F` 可单独开寻位仪、按 `R` 可一键还原。
+- **手机端独立包**：[releases/wifi-booster-Mobile-v2.2.zip](releases/wifi-booster-Mobile-v2.2.zip)
+  - **iOS / Android 零电脑零 App 书签版**：打开 `mobile-setup-guide.html` 一键复制书签代码，登录 `http://192.168.8.1` 后点书签即弹出全屏分数寻位仪 + 3 步操作引导 + 白话指标解释 + 360° 朝向罗盘 + 音频蜂鸣（同源无 CORS、不存密码）
   - **Android Termux 本地完整版**：解压后执行 `bash Android_Termux_Start.sh`，浏览器打开 `http://127.0.0.1:8765`
 
 ### 核心亮点

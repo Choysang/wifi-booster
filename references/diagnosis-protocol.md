@@ -7,6 +7,7 @@
 - [三、Bufferbloat、RPM 与 RRUL 双向满载判定标准](#三bufferbloatrpm-与-rrul-双向满载判定标准)
 - [四、代理 / TUN 物理网卡绕过对比口径](#四代理--tun-物理网卡绕过对比口径)
 - [五、Bufferbloat 治理策略（静态 SQM vs 动态 cake-autorate）](#五bufferbloat-治理策略静态-sqm-vs-动态-cake-autorate)
+- [六、Speedtest.net（Ookla）与本工具的差异及互补用法](#六speedtestnetookla与本工具的差异及互补用法)
 
 ---
 
@@ -74,3 +75,13 @@
    - 静态限速在早高峰会白白浪费高速带宽，晚高峰降速时又压不住 Bufferbloat；
    - 进阶方案：将 CPE 设为桥接/DMZ，后接运行 OpenWrt 的主路由并部署 **`cake-autorate`**，根据实时单向延迟/RTT 动态伸缩 CAKE 带宽上限；
    - 无独立软路由时：先靠 **5G 射频寻位** 抬高物理上行带宽（上行越宽越难打满队列），并在电脑端关闭 Windows 传递优化 P2P 上传及限制网盘同步上传速率。
+
+---
+
+## 六、Speedtest.net（Ookla）与本工具的差异及互补用法
+
+1. **已吸收的 Speedtest 优秀机制**：多连接并发打满宽带、丢弃前 `1.2s` TCP 慢启动预热切片（避免突发缓存或冷启动失真）、同时采集空载与满载延迟并换算 `A+ ~ F` Bufferbloat 评级。
+2. **两者测的不是同一段链路（互相补充而非替代）**：
+   - **Speedtest.net** 默认连**最近的运营商本网测速节点**，反映“接入层/签约带宽峰值”，但部分运营商会对其测速节点做 QoS 白名单优先，且它只报结果（慢/延迟高），无法告诉你瓶颈是 Wi-Fi、5G 射频、同频干扰、机身过热还是 IPv6 黑洞；
+   - **本工具（Cloudflare 边缘 + 物理层诊断）** 反映**真实外网/CDN 体感**，并把物理层（Wi-Fi 信道、5G RSRP/SINR/Rank/BLER/温度）与传输层（DNS/IPv6/Bufferbloat）闭环串联。
+3. **交叉排障法则**：若 Speedtest 本网节点很高（如 200+ Mbps）但本工具外网边缘很慢（< 30 Mbps），说明家里 Wi-Fi 与 5G CPE 没问题，瓶颈在**运营商跨网/国际出口拥塞或限速**；若两者都慢，则瓶颈确在**本地射频、室内 Wi-Fi 或家庭路由器**。

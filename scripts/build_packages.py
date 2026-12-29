@@ -156,35 +156,35 @@ def write_zip(zip_path: Path, file_map: list[tuple[Path, str]], text_files: list
 def build_all() -> tuple[Path, Path]:
     guide_path = generate_mobile_guide_html()
 
-    pc_readme = """wifi-booster v2.1 — PC Package (English Default / 支持一键切换中文)
+    pc_readme = """wifi-booster v2.2 — PC Package (One-Click All-in-One · Default EN / 支持中文)
 ================================================================================
 
-[1. Visual Web FWA Signal Score Finder — Works on BOTH PC & Phone on Same Wi-Fi]
-- Windows: Double-click  launchers\\6_网页版FWA寻位仪_电脑手机通用_双击运行.bat
-- macOS / Linux: Run     python3 scripts/fwa_web_finder.py
-- Opens a Score-First guided dashboard (default English, 1-click EN/中文 switch):
-  * Interactive 4-Step Action Guide Bar (always tells you what to do next)
-  * Physics-grounded v2.1 0-100 Score (Shannon non-linear SINR + multiplicative
-    airtime capacity + non-linear RSRP + water-bucket hard caps for fatal issues)
-  * Plain-language "Expected Experience" line + instant BEST / WORSE verdict
-  * 360° interactive 8-direction Score Compass + Web Audio Aiming Beep
-  * Saved Spots Leaderboard + 5s Real QoE Speed/Ping Calibration (flags tower congestion)
-  * Expandable 12-Factor Plain-Language Metric Guide & Formula Breakdown
-- Phone Access: Open the http://192.168.x.x:8765 URL shown in the terminal on
-  your phone browser (same Wi-Fi). If Windows Firewall blocks it, right-click
-  and run launchers\\7_允许手机局域网访问8765端口_右键管理员运行.bat as Admin.
+[ONE-CLICK ALL-IN-ONE — Just Double-Click ONE File!]
+- Windows      : Double-click  OneClick_WifiBooster.bat
+- macOS / Linux: Run           bash OneClick_WifiBooster.sh
 
-[2. Full Network Bottleneck Audit & Safe PC Optimizer (Windows 1-Click)]
-- launchers\\1_全自动网络诊断与生成基线_双击运行.bat (Strict sequential 4-step + 50ms jitter + RRUL + IPv6 blackhole)
-- launchers\\3_优化电脑网络_右键管理员运行.bat (Driver enum check + 60s disconnect auto-rollback watchdog + disable P2P upload)
-- launchers\\4_还原电脑网络默认设置_右键管理员运行.bat (1-click rollback)
-- launchers\\2_改后复测并生成对比表_双击运行.bat (Generates before/after Markdown table)
-- launchers\\5_实时5G寻位测信号_双击运行.bat (Zero-Python PowerShell terminal finder, v2.1 scoring)
+What happens automatically after 1 double-click (zero script hunting!):
+  [1/5] Strict Sequential Before-Baseline Audit (Wi-Fi scan, 50ms jitter, DNS,
+        IPv6 blackhole, Path MTU, DL/UL Bufferbloat + RRUL)
+  [2/5] Safe PC Network Tuning (1 single UAC prompt: wireless driver tuning +
+        60s disconnect auto-rollback watchdog + disable P2P upload + auto-open
+        TCP 8765 firewall for mobile LAN access)
+  [3/5] Auto-detects 5G/4G CPE -> opens Visual FWA Signal Score Finder v2.2
+        (PC + Phone on same Wi-Fi, 0-100 Shannon+Cap score, 4-step guide,
+        360° compass, 5s 4-stream Speedtest + Bufferbloat grade) & prints best
+        free 2.4G/5G Wi-Fi channels
+  [4/5] Identical Sequential After-Baseline Re-Test
+  [5/5] Auto-generates & opens Before vs After Visual HTML + Markdown Report!
+
+Shortcuts inside the SAME single entry (during the 5-second countdown):
+  - Press [Enter] (or wait 5s): Full 5-step All-in-One automatic run
+  - Press [F]                 : Open Visual FWA Signal Score Finder directly
+  - Press [R]                 : 1-Click Rollback PC network settings
 
 GitHub: https://github.com/Choysang/wifi-booster
 """
 
-    mobile_readme = """wifi-booster v2.1 — Mobile Package (iOS & Android · Default EN / 中文切换)
+    mobile_readme = """wifi-booster v2.2 — Mobile Package (iOS & Android · Default EN / 中文切换)
 ================================================================================
 
 [Option 1: Zero-PC Browser Bookmarklet (iPhone Safari & Android Chrome)]
@@ -192,28 +192,32 @@ GitHub: https://github.com/Choysang/wifi-booster
 2. Tap "Copy Bookmarklet Code".
 3. Bookmark any page as "FWA Score", edit it, and replace its URL with the copied code.
 4. Connect to your 5G/4G CPE Wi-Fi and log in to http://192.168.8.1 as usual.
-5. Tap the "FWA Score" bookmark — instant full-screen v2.1 0-100 Score Finder,
+5. Tap the "FWA Score" bookmark — instant full-screen v2.2 0-100 Score Finder,
    3-step guide, plain-language metric explanations, 360° Orientation Compass,
    Audio Beep, Thermal/IPv6 Blackhole hard-cap alerts & Spot Ranking!
    (Same-origin = Zero CORS, Zero PC needed, Zero password saved!)
 
-[Option 2: Android Termux Full Web Server (Includes 60s Chart & 5s Real QoE Check)]
+[Option 2: Android Termux Full Web Server (Includes 60s Chart & 5s 4-Stream Speedtest)]
 1. Install Termux on Android and unzip this folder.
 2. Run:  bash Android_Termux_Start.sh
 3. Open  http://127.0.0.1:8765  in your phone browser.
 
 [Option 3: With a PC on Same Wi-Fi]
-Run the PC package's web launcher and open http://<PC_LAN_IP>:8765 on your phone.
+Double-click OneClick_WifiBooster.bat on PC (port 8765 opens automatically!)
+and open http://<PC_LAN_IP>:8765 on your phone.
 
 GitHub: https://github.com/Choysang/wifi-booster
 """
 
     # Remove older versioned ZIPs so releases/ stays clean
-    for old_zip in RELEASES_DIR.glob("wifi-booster-*-v2.0.zip"):
+    for old_zip in list(RELEASES_DIR.glob("wifi-booster-*-v2.0.zip")) + list(RELEASES_DIR.glob("wifi-booster-*-v2.1.zip")):
         old_zip.unlink()
 
-    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.1.zip"
+    pc_zip = RELEASES_DIR / "wifi-booster-PC-v2.2.zip"
     pc_files = [
+        (ROOT / "OneClick_WifiBooster.bat", "wifi-booster-PC/OneClick_WifiBooster.bat"),
+        (ROOT / "OneClick_WifiBooster.sh", "wifi-booster-PC/OneClick_WifiBooster.sh"),
+        (ROOT / "scripts" / "wifi_booster_all_in_one.ps1", "wifi-booster-PC/scripts/wifi_booster_all_in_one.ps1"),
         (ROOT / "scripts" / "fwa_web_finder.py", "wifi-booster-PC/scripts/fwa_web_finder.py"),
         (ROOT / "scripts" / "fwa_web_ui.html", "wifi-booster-PC/scripts/fwa_web_ui.html"),
         (ROOT / "scripts" / "net_audit.ps1", "wifi-booster-PC/scripts/net_audit.ps1"),
@@ -222,19 +226,12 @@ GitHub: https://github.com/Choysang/wifi-booster
         (ROOT / "scripts" / "cpe_signal_finder.ps1", "wifi-booster-PC/scripts/cpe_signal_finder.ps1"),
         (ROOT / "scripts" / "cpe_providers.ps1", "wifi-booster-PC/scripts/cpe_providers.ps1"),
         (ROOT / "scripts" / "compare_baselines.py", "wifi-booster-PC/scripts/compare_baselines.py"),
-        (ROOT / "launchers" / "1_全自动网络诊断与生成基线_双击运行.bat", "wifi-booster-PC/launchers/1_全自动网络诊断与生成基线_双击运行.bat"),
-        (ROOT / "launchers" / "2_改后复测并生成对比表_双击运行.bat", "wifi-booster-PC/launchers/2_改后复测并生成对比表_双击运行.bat"),
-        (ROOT / "launchers" / "3_优化电脑网络_右键管理员运行.bat", "wifi-booster-PC/launchers/3_优化电脑网络_右键管理员运行.bat"),
-        (ROOT / "launchers" / "4_还原电脑网络默认设置_右键管理员运行.bat", "wifi-booster-PC/launchers/4_还原电脑网络默认设置_右键管理员运行.bat"),
-        (ROOT / "launchers" / "5_实时5G寻位测信号_双击运行.bat", "wifi-booster-PC/launchers/5_实时5G寻位测信号_双击运行.bat"),
-        (ROOT / "launchers" / "6_网页版FWA寻位仪_电脑手机通用_双击运行.bat", "wifi-booster-PC/launchers/6_网页版FWA寻位仪_电脑手机通用_双击运行.bat"),
-        (ROOT / "launchers" / "7_允许手机局域网访问8765端口_右键管理员运行.bat", "wifi-booster-PC/launchers/7_允许手机局域网访问8765端口_右键管理员运行.bat"),
         (ROOT / "references" / "diagnosis-protocol.md", "wifi-booster-PC/references/diagnosis-protocol.md"),
         (ROOT / "references" / "cpe-rf-and-ipv6.md", "wifi-booster-PC/references/cpe-rf-and-ipv6.md"),
     ]
     write_zip(pc_zip, pc_files, [("wifi-booster-PC/README.txt", pc_readme)])
 
-    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.1.zip"
+    mobile_zip = RELEASES_DIR / "wifi-booster-Mobile-v2.2.zip"
     mobile_files = [
         (guide_path, "wifi-booster-Mobile/mobile-setup-guide.html"),
         (MOBILE_DIR / "fwa_mobile_hud.js", "wifi-booster-Mobile/fwa_mobile_hud.js"),

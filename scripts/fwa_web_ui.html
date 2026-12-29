@@ -333,7 +333,8 @@ const I18N = {
     speedOut: (s, rfSc) => {
       let extra = "";
       if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ Signal is strong but real speed is low: likely cell-tower congestion or plan cap!";
-      return `⚡ 5s Real Proof: Real QoE ${s.qoe_score ?? '-'}/100 (${s.verdict_en}) · Download ${s.dl_mbps ?? '-'} Mbps · Ping avg ${s.ping_avg_ms ?? '-'} ms (jitter ${s.ping_jitter_ms ?? '-'} ms, loss ${s.ping_loss}/8)${extra}`;
+      const bloatStr = s.loaded_ping_avg_ms != null ? ` · Loaded Ping ${s.loaded_ping_avg_ms} ms (Bufferbloat ${s.bloat_grade || '-'})` : "";
+      return `⚡ 5s 4-Stream Proof: Real QoE ${s.qoe_score ?? '-'}/100 (${s.verdict_en}) · Steady DL ${s.dl_mbps ?? '-'} Mbps · Idle Ping ${s.ping_avg_ms ?? '-'} ms${bloatStr} (jitter ${s.ping_jitter_ms ?? '-'} ms, loss ${s.ping_loss}/6)${extra}`;
     },
     v6Ok: "IPv6 OK", v6Bad: "🚨 IPv6 Blackhole", v6Off: "No IPv6",
     tempLbl: (t) => `Temp ${t}°C`,
@@ -412,7 +413,8 @@ const I18N = {
     speedOut: (s, rfSc) => {
       let extra = "";
       if (rfSc >= 78 && s.dl_mbps != null && s.dl_mbps < 30) extra = " — ⚠️ 信号很好但实测偏慢：很可能是当前基站晚高峰拥堵或套餐限速！";
-      return `⚡ 5 秒真机验速：真实体感 ${s.qoe_score ?? '-'}/100（${s.verdict_zh}）· 下载 ${s.dl_mbps ?? '-'} Mbps · 延迟均值 ${s.ping_avg_ms ?? '-'} ms（抖动 ${s.ping_jitter_ms ?? '-'} ms，丢包 ${s.ping_loss}/8）${extra}`;
+      const bloatStr = s.loaded_ping_avg_ms != null ? ` · 满载延迟 ${s.loaded_ping_avg_ms} ms (Bufferbloat ${s.bloat_grade || '-'})` : "";
+      return `⚡ 5 秒 4 线程真机验速（去前1.2秒慢启动）：真实体感 ${s.qoe_score ?? '-'}/100（${s.verdict_zh}）· 稳态下载 ${s.dl_mbps ?? '-'} Mbps · 空载延迟 ${s.ping_avg_ms ?? '-'} ms${bloatStr}（抖动 ${s.ping_jitter_ms ?? '-'} ms，丢包 ${s.ping_loss}/6）${extra}`;
     },
     v6Ok: "IPv6 正常", v6Bad: "🚨 IPv6 黑洞", v6Off: "无 IPv6",
     tempLbl: (t) => `温度 ${t}°C`,

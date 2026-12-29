@@ -107,10 +107,12 @@ class TestFwaFinderV21(unittest.TestCase):
         self.assertIn("乒乓切换", joined_zh)
 
     def test_real_qoe_score_calibration(self) -> None:
-        fast = fwa_web_finder.compute_real_qoe_score(130.0, 26.0, 4.0, 0)
-        slow = fwa_web_finder.compute_real_qoe_score(12.0, 140.0, 35.0, 2)
+        fast = fwa_web_finder.compute_real_qoe_score(130.0, 26.0, 4.0, 0, loaded_delta_ms=15.0)
+        slow = fwa_web_finder.compute_real_qoe_score(12.0, 140.0, 35.0, 2, loaded_delta_ms=320.0)
         self.assertGreaterEqual(fast["qoe_score"], 85)
-        self.assertLess(slow["qoe_score"], 55)
+        self.assertEqual(fast["bloat_grade"], "A")
+        self.assertLess(slow["qoe_score"], 45)
+        self.assertEqual(slow["bloat_grade"], "D")
 
     def test_invalid_positive_rsrq_sanitized(self) -> None:
         m_pos = {
@@ -123,6 +125,12 @@ class TestFwaFinderV21(unittest.TestCase):
         r_none = fwa_web_finder.compute_fwa_score(m_none, 0, 0.5)
         self.assertEqual(r_pos["breakdown"]["rsrq_load"], r_none["breakdown"]["rsrq_load"])
         self.assertEqual(r_pos["breakdown"]["rsrq_load"], 3.8)
+
+    def test_ping_output_parses_gbk_and_utf8(self) -> None:
+        gbk_bytes = "来自 1.1.1.1 的回复: 字节=32 时间=28ms TTL=56\r\n来自 1.1.1.1 的回复: 字节=32 时间<1ms TTL=56".encode("gbk")
+        utf8_bytes = b"64 bytes from 1.1.1.1: icmp_seq=1 ttl=56 time=24.3 ms\n"
+        self.assertEqual(fwa_web_finder._parse_ping_rtts(gbk_bytes), [28.0, 1.0])
+        self.assertEqual(fwa_web_finder._parse_ping_rtts(utf8_bytes), [24.3])
 
     def test_cgnat_detection(self) -> None:
         self.assertTrue(fwa_web_finder.is_cgnat("100.82.111.213"))

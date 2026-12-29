@@ -77,10 +77,20 @@ class TestCompareBaselines(unittest.TestCase):
             o_path = p / "report.md"
             b_path.write_text(json.dumps({"throughput": {"dl_mbps_sustained": 25.0}}), encoding="utf-8")
             a_path.write_text(json.dumps({"throughput": {"dl_mbps_sustained": 125.0}}), encoding="utf-8")
-            rc = compare_baselines.main([str(b_path), str(a_path), "--out", str(o_path)])
+            rc = compare_baselines.main([str(b_path), str(a_path), "--out", str(o_path), "--html", str(p / "report.html")])
             self.assertEqual(rc, 0)
             content = o_path.read_text(encoding="utf-8")
             self.assertIn("+100 Mbps (+400.0%) ↑改善", content)
+            html_content = (p / "report.html").read_text(encoding="utf-8")
+            self.assertIn("Before vs After Report", html_content)
+
+    def test_bufferbloat_grade_scale(self) -> None:
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 28.0), "A+")
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 50.0), "A")
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 70.0), "B")
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 150.0), "C")
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 380.0), "D")
+        self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 500.0), "F")
 
     def test_no_personal_paths_or_secrets_in_tracked_files(self) -> None:
         forbidden_patterns = [
@@ -89,7 +99,7 @@ class TestCompareBaselines(unittest.TestCase):
             re.compile(r"IMEI\s*[:=]\s*\d{15}", re.IGNORECASE),
             re.compile(r"ICCID\s*[:=]\s*\d{18,22}", re.IGNORECASE),
         ]
-        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "references", ROOT / "scripts", ROOT / "mobile", ROOT / "docs", ROOT / "launchers"]
+        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "OneClick_WifiBooster.bat", ROOT / "OneClick_WifiBooster.sh", ROOT / "references", ROOT / "scripts", ROOT / "mobile", ROOT / "docs"]
         files: list[Path] = []
         for item in checked_dirs:
             if item.is_file():

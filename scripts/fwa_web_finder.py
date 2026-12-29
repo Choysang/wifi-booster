@@ -335,25 +335,53 @@ def compute_fwa_score(metrics: dict[str, Any], pci_flips: int, sinr_std: float) 
     }
 
 
-def compute_real_qoe_score(dl_mbps: float | None, ping_avg_ms: float | None, ping_jitter_ms: float | None, loss_count: int) -> dict[str, Any]:
-    """Convert actual 5s speed + ping measurement into a 0-100 Real QoE Score."""
+def bufferbloat_grade(delta_ms: float | None) -> str:
+    """Waveform/Speedtest-style Bufferbloat letter grade from loaded latency increase."""
+    if delta_ms is None:
+        return "-"
+    if delta_ms < 5.0:
+        return "A+"
+    if delta_ms < 30.0:
+        return "A"
+    if delta_ms < 60.0:
+        return "B"
+    if delta_ms < 200.0:
+        return "C"
+    if delta_ms < 400.0:
+        return "D"
+    return "F"
+
+
+def compute_real_qoe_score(
+    dl_mbps: float | None,
+    ping_avg_ms: float | None,
+    ping_jitter_ms: float | None,
+    loss_count: int,
+    loaded_delta_ms: float | None = None,
+) -> dict[str, Any]:
+    """Convert actual 5s speed + idle/loaded ping measurement into a 0-100 Real QoE Score."""
     if dl_mbps is None and ping_avg_ms is None:
-        return {"qoe_score": None, "verdict_en": "Test failed", "verdict_zh": "测速失败"}
-    # Speed term (0..55): log scale so 5->15, 25->32, 80->46, 150+->55
+        return {"qoe_score": None, "bloat_grade": "-", "verdict_en": "Test failed", "verdict_zh": "测速失败"}
+    # Speed term (0..50): log scale so 5->14, 25->29, 80->42, 160+->50
     sp_pts = 0.0
     if dl_mbps is not None and dl_mbps > 0:
-        sp_pts = min(55.0, 55.0 * (math.log10(1.0 + dl_mbps) / math.log10(1.0 + 160.0)))
-    # Latency term (0..30): <=25ms -> 30, 60ms -> 20, 120ms -> 8, >=200ms -> 0
-    lat_pts = 15.0
+        sp_pts = min(50.0, 50.0 * (math.log10(1.0 + dl_mbps) / math.log10(1.0 + 160.0)))
+    # Idle Latency term (0..25): <=25ms -> 25, 60ms -> 19, 120ms -> 10, >=190ms -> 0
+    lat_pts = 12.5
     if ping_avg_ms is not None:
-        lat_pts = max(0.0, min(30.0, 30.0 * (1.0 - max(0.0, ping_avg_ms - 22.0) / 160.0)))
-    # Jitter + Loss term (0..15)
-    jit_pen = min(8.0, max(0.0, (ping_jitter_ms or 0.0) - 8.0) * 0.25)
-    loss_pen = min(15.0, loss_count * 5.0)
-    stab_pts = max(0.0, 15.0 - jit_pen - loss_pen)
-    total = max(0, min(100, round(sp_pts + lat_pts + stab_pts)))
+        lat_pts = max(0.0, min(25.0, 25.0 * (1.0 - max(0.0, ping_avg_ms - 22.0) / 165.0)))
+    # Loaded Latency / Bufferbloat term (0..15): inspired by Speedtest 3-state latency
+    bloat_pts = 12.0
+    if loaded_delta_ms is not None:
+        bloat_pts = max(0.0, min(15.0, 15.0 * (1.0 - max(0.0, loaded_delta_ms - 10.0) / 190.0)))
+    # Jitter + Loss term (0..10)
+    jit_pen = min(5.0, max(0.0, (ping_jitter_ms or 0.0) - 8.0) * 0.2)
+    loss_pen = min(10.0, loss_count * 4.0)
+    stab_pts = max(0.0, 10.0 - jit_pen - loss_pen)
+    total = max(0, min(100, round(sp_pts + lat_pts + bloat_pts + stab_pts)))
     return {
         "qoe_score": total,
+        "bloat_grade": bufferbloat_grade(loaded_delta_ms),
         "verdict_en": "Confirmed Fast & Smooth" if total >= 78 else ("Confirmed Good" if total >= 60 else "Real Speed Limited (Check Tower Load / Wi-Fi)"),
         "verdict_zh": "实测极速流畅" if total >= 78 else ("实测表现良好" if total >= 60 else "实测速率受限（可能基站拥堵或 Wi-Fi 隔墙）"),
     }
@@ -591,49 +619,103 @@ class CpeClient:
             return raw
 
 
+def _parse_ping_rtts(raw_bytes: bytes) -> list[float]:
+    """Decode ping stdout across UTF-8, GBK/CP936 (Chinese Windows), and Latin-1."""
+    text = ""
+    for enc in ("utf-8", "gbk", "cp936"):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if not text:
+        text = raw_bytes.decode("latin-1", errors="replace")
+    return [float(m.group(1)) for m in re.finditer(r"(?:时间|time)\s*[=<]\s*(\d+(?:\.\d+)?)\s*ms", text, re.IGNORECASE)]
+
+
+def _run_ping_batch(count: int, timeout_sec: float = 12.0) -> list[float]:
+    is_win = platform.system().lower() == "windows"
+    ping_cmd = ["ping", "-n", str(count), "-w", "1200", "1.1.1.1"] if is_win else ["ping", "-c", str(count), "-W", "2", "1.1.1.1"]
+    try:
+        res = subprocess.run(ping_cmd, capture_output=True, timeout=timeout_sec)
+        return _parse_ping_rtts(res.stdout or b"")
+    except Exception:
+        return []
+
+
 def run_spot_speed_test(demo: bool = False) -> dict[str, Any]:
-    """Sequential 5s real QoE calibration: 8 pings to 1.1.1.1 -> 4s Cloudflare DL."""
+    """Speedtest-inspired 5s Real QoE calibration:
+    1) 6-packet Idle Ping to 1.1.1.1
+    2) 4-stream parallel 5s download (discards first 1.2s TCP slow-start warm-up)
+       with simultaneous loaded ping to capture real Bufferbloat grade (A+ ~ F).
+    """
     if demo:
         time.sleep(1.2)
-        qoe = compute_real_qoe_score(128.4, 34.5, 6.2, 0)
-        return {"ping_min_ms": 21.0, "ping_avg_ms": 34.5, "ping_max_ms": 52.0, "ping_jitter_ms": 6.2, "ping_loss": 0, "dl_mbps": 128.4, **qoe}
+        qoe = compute_real_qoe_score(134.8, 28.5, 4.8, 0, loaded_delta_ms=18.2)
+        return {
+            "ping_min_ms": 21.0, "ping_avg_ms": 28.5, "ping_max_ms": 42.0,
+            "ping_jitter_ms": 4.8, "ping_loss": 0, "loaded_ping_avg_ms": 46.7,
+            "loaded_delta_ms": 18.2, "dl_mbps": 134.8, **qoe,
+        }
 
-    is_win = platform.system().lower() == "windows"
-    ping_cmd = ["ping", "-n", "8", "-w", "1200", "1.1.1.1"] if is_win else ["ping", "-c", "8", "-W", "2", "1.1.1.1"]
-    rtts: list[float] = []
-    try:
-        out = subprocess.run(ping_cmd, capture_output=True, text=True, timeout=14).stdout
-        for m in re.finditer(r"(?:时间|time)[=<]\s*(\d+(?:\.\d+)?)\s*ms", out, re.IGNORECASE):
-            rtts.append(float(m.group(1)))
-    except Exception:
-        pass
-
-    loss = max(0, 8 - len(rtts))
+    # 1. Idle latency
+    rtts = _run_ping_batch(6, timeout_sec=10.0)
+    loss = max(0, 6 - len(rtts))
     jitter = round(sum(abs(rtts[i] - rtts[i - 1]) for i in range(1, len(rtts))) / (len(rtts) - 1), 1) if len(rtts) > 1 else None
-    dl_mbps: float | None = None
-    try:
-        t0 = time.perf_counter()
-        req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=25000000", headers={"User-Agent": "wifi-booster/2.1"})
-        total = 0
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            while time.perf_counter() - t0 < 4.0:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                total += len(chunk)
-        elapsed = max(0.2, time.perf_counter() - t0)
-        dl_mbps = round((total * 8.0) / (elapsed * 1_000_000.0), 2)
-    except Exception:
-        dl_mbps = None
-
     ping_avg = round(sum(rtts) / len(rtts), 1) if rtts else None
-    qoe = compute_real_qoe_score(dl_mbps, ping_avg, jitter, loss)
+
+    # 2. 4-stream parallel download with 1.2s TCP slow-start warm-up trim + simultaneous loaded ping
+    warmup_sec = 1.2
+    total_sec = 5.0
+    steady_bytes = [0]
+    byte_lock = threading.Lock()
+    loaded_rtts: list[float] = []
+    t_start = time.perf_counter()
+
+    def dl_worker() -> None:
+        try:
+            req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=50000000", headers={"User-Agent": "wifi-booster/2.2"})
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                while True:
+                    elapsed = time.perf_counter() - t_start
+                    if elapsed >= total_sec:
+                        break
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    if (time.perf_counter() - t_start) >= warmup_sec:
+                        with byte_lock:
+                            steady_bytes[0] += len(chunk)
+        except Exception:
+            pass
+
+    def loaded_ping_worker() -> None:
+        time.sleep(0.8)
+        loaded_rtts.extend(_run_ping_batch(4, timeout_sec=6.0))
+
+    workers = [threading.Thread(target=dl_worker, daemon=True) for _ in range(4)]
+    p_worker = threading.Thread(target=loaded_ping_worker, daemon=True)
+    for w in workers:
+        w.start()
+    p_worker.start()
+    for w in workers:
+        w.join(timeout=8.0)
+    p_worker.join(timeout=6.0)
+
+    steady_dur = max(0.5, min(total_sec, time.perf_counter() - t_start) - warmup_sec)
+    dl_mbps = round((steady_bytes[0] * 8.0) / (steady_dur * 1_000_000.0), 2) if steady_bytes[0] > 0 else None
+    loaded_avg = round(sum(loaded_rtts) / len(loaded_rtts), 1) if loaded_rtts else None
+    loaded_delta = round(max(0.0, loaded_avg - ping_avg), 1) if (loaded_avg is not None and ping_avg is not None) else None
+
+    qoe = compute_real_qoe_score(dl_mbps, ping_avg, jitter, loss, loaded_delta_ms=loaded_delta)
     return {
         "ping_min_ms": round(min(rtts), 1) if rtts else None,
         "ping_avg_ms": ping_avg,
         "ping_max_ms": round(max(rtts), 1) if rtts else None,
         "ping_jitter_ms": jitter,
         "ping_loss": loss,
+        "loaded_ping_avg_ms": loaded_avg,
+        "loaded_delta_ms": loaded_delta,
         "dl_mbps": dl_mbps,
         **qoe,
     }

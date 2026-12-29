@@ -1,7 +1,8 @@
 ﻿param(
     [switch]$Rollback,
     [string]$AdapterName = "",
-    [int]$WatchdogSeconds = 60
+    [int]$WatchdogSeconds = 60,
+    [switch]$NoPause
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -88,7 +89,7 @@ if ($Rollback) {
     Start-Sleep -Seconds 3
     Show-State
     Write-Host "`n[完成] 已恢复为优化前配置。" -ForegroundColor Green
-    Pause
+    if (-not $NoPause) { Pause }
     exit 0
 }
 
@@ -197,4 +198,4 @@ if ($connected) {
 } else {
     Write-Host "[告警] 暂未检测到外网连通，请等待 ${WatchdogSeconds} 秒看门狗自动回滚或手动运行还原脚本！" -ForegroundColor Red
 }
-Pause
+if (-not $NoPause) { Pause }
