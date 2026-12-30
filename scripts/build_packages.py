@@ -107,18 +107,24 @@ def generate_mobile_guide_html() -> Path:
     </div>
 
     <div class="card">
-      <h2>🤖 Android · Direct APK Install <span class="badge">Easiest on Android</span></h2>
+      <h2>🤖 Android · Direct APK Install <span class="badge">1-Tap · No ZIP</span></h2>
+      <p style="margin:6px 0 10px;">
+        <a class="btn green" href="https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-android.apk">⬇️ Download wifi-booster-android.apk</a>
+      </p>
       <ol>
-        <li>Download <code>wifi-booster-android.apk</code> from <code>https://github.com/Choysang/wifi-booster/releases</code>.</li>
+        <li>Tap the green button above to download <code>wifi-booster-android.apk</code> directly (no unzip needed).</li>
         <li>Install the APK, connect to your FWA router Wi-Fi, open <strong>wifi-booster</strong>, and enter your router password (RAM only, zero CORS!).</li>
       </ol>
     </div>
 
     <div class="card">
       <h2>🍎 iPhone Option 1 · Safari Auto-Button via Free Userscripts App <span class="badge">Best Zero-PC iPhone UX</span></h2>
+      <p style="margin:6px 0 10px;">
+        <a class="btn" href="https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-fwa.user.js">⬇️ Download wifi-booster-fwa.user.js</a>
+      </p>
       <ol>
         <li>Install the free open-source <strong>Userscripts</strong> app from the iOS App Store and enable it in <em>Settings → Safari → Extensions</em>.</li>
-        <li>Copy <code>wifi-booster-fwa.user.js</code> (included in this ZIP) into your Userscripts folder in iOS Files.</li>
+        <li>Tap the blue button above to download <code>wifi-booster-fwa.user.js</code> directly (no ZIP!) and save it into your Userscripts folder in iOS Files.</li>
         <li>Connect to your FWA Wi-Fi and open <code>http://192.168.8.1</code> in Safari as usual — a floating <strong><code>📶 FWA Score</code></strong> button appears automatically! Log in and tap it.</li>
       </ol>
     </div>
@@ -163,19 +169,25 @@ def generate_mobile_guide_html() -> Path:
     </div>
 
     <div class="card">
-      <h2>🤖 Android · 直接安装 APK <span class="badge">安卓最省心</span></h2>
+      <h2>🤖 Android · 直接安装 APK <span class="badge">免解压 · 一键安装</span></h2>
+      <p style="margin:6px 0 10px;">
+        <a class="btn green" href="https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-android.apk">⬇️ 直接下载 wifi-booster-android.apk</a>
+      </p>
       <ol>
-        <li>在 <code>https://github.com/Choysang/wifi-booster/releases</code> 下载 <code>wifi-booster-android.apk</code> 安装。</li>
+        <li>点上方绿色按钮直接下载 <code>wifi-booster-android.apk</code>（无需解压）并安装。</li>
         <li>连上 FWA 路由器 Wi-Fi，打开 App 输入路由器密码即可直连（不存密码、无跨域限制）。</li>
       </ol>
     </div>
 
     <div class="card">
       <h2>🍎 iPhone 方案一：免费 Safari 扩展自动弹出按钮 <span class="badge">iPhone 零电脑最顺手</span></h2>
+      <p style="margin:6px 0 10px;">
+        <a class="btn" href="https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-fwa.user.js">⬇️ 直接下载 wifi-booster-fwa.user.js</a>
+      </p>
       <ol>
         <li>在苹果 App Store 免费下载开源插件 <strong>Userscripts</strong>，并在 <em>设置 → Safari 浏览器 → 扩展</em> 中开启。</li>
-        <li>把本包里的 <code>wifi-booster-fwa.user.js</code> 放进 iOS「文件」里的 Userscripts 目录。</li>
-        <li>以后用 Safari 打开 <code>http://192.168.8.1</code> 登录后台，右下角会<strong>自动浮现 <code>📶 FWA Score</code> 按钮</strong>，点一下即弹出全屏寻位仪（再也不用折腾书签）！</li>
+        <li>点上方蓝色按钮直接下载单文件 <code>wifi-booster-fwa.user.js</code>（无需解压），放进 iOS「文件」里的 Userscripts 目录。</li>
+        <li>以后用 Safari 打开 <code>http://192.168.8.1</code> 登录后台，右下角会<strong>自动浮现 <code>📶 FWA Score</code> 按钮</strong>，点一下即弹出全屏寻位仪！</li>
       </ol>
     </div>
 

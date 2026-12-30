@@ -35,8 +35,8 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 | Package | File | Best For |
 |---|---|---|
 | **💻 PC Package** | [releases/wifi-booster-PC-v2.4.zip](releases/wifi-booster-PC-v2.4.zip) | **Single One-Click Entry (`OneClick_WifiBooster.bat` / `.sh`)**: English default, auto-elevates once, runs before-audit → safe PC tuning (60s auto-rollback) + opens mobile port 8765 → Visual FWA Finder v2.4 → after-audit → opens Before/After Visual HTML Report |
-| **🤖 Android APK** | [GitHub Releases (`wifi-booster-android.apk`)](https://github.com/Choysang/wifi-booster/releases) | **Direct-install Android `.apk`** (built automatically via GitHub Actions from `mobile-app/`): native `CapacitorHttp` talks directly to `192.168.8.1` with **zero CORS, zero PC, zero bookmarks** |
-| **🍎 iPhone / Mobile Pack** | [releases/wifi-booster-Mobile-v2.4.zip](releases/wifi-booster-Mobile-v2.4.zip) | **Zero-App-Store (`$0`) iPhone Suite**: ① Safari `Userscripts` auto-popup (`wifi-booster-fwa.user.js`), ② 30s Safari Bookmarklet, ③ PC-to-iPhone `Add to Home Screen`, plus Android Termux server |
+| **🤖 Android APK (No ZIP)** | [Direct Download `wifi-booster-android.apk`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-android.apk) | **1-tap direct Android `.apk`** (no unzipping!): native `CapacitorHttp` talks directly to `192.168.8.1` with **zero CORS, zero PC, zero bookmarks** |
+| **🍎 iPhone (No ZIP · `$0`)** | [Direct Download `wifi-booster-fwa.user.js`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-fwa.user.js) · [Online Safari Guide](https://choysang.github.io/wifi-booster/) | **Zero-ZIP, Zero-App-Store iPhone flow**: ① 1-tap `.user.js` with free App Store `Userscripts` (auto-pops `📶 FWA Score` on `192.168.8.1`), ② Online Safari 1-tap Copy Bookmarklet, ③ PC-to-iPhone `Add to Home Screen` |
 
 ### What Makes the v2.3 One-Click Flow & 18-Factor FWA Signal Score Finder Complete?
 - **True One-Click Lazy Mode**: Double-click **`OneClick_WifiBooster.bat`** (Windows) or run **`bash OneClick_WifiBooster.sh`** (macOS/Linux) — wait 5 seconds and all 5 phases run automatically end-to-end (press `F` for Finder-only or `R` for 1-click PC rollback right inside the same entry).
@@ -89,8 +89,8 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 
 ### Standalone Quick Usage (No AI Needed)
 - **PC (Windows — True 1-Click)**: Unzip `wifi-booster-PC-v2.4.zip` and double-click **`OneClick_WifiBooster.bat`** (wait 5s to auto-run all 5 steps; press `F` for FWA Finder only or `R` to rollback). macOS/Linux: `bash OneClick_WifiBooster.sh`.
-- **Android (Direct APK)**: Download `wifi-booster-android.apk` from [GitHub Releases](https://github.com/Choysang/wifi-booster/releases) and install directly.
-- **iPhone (No App Store · `$0`)**: Unzip `wifi-booster-Mobile-v2.4.zip` and open `mobile-setup-guide.html` — install free open-source **Userscripts** from the App Store + import `wifi-booster-fwa.user.js` for an automatic floating `📶 FWA Score` button on `192.168.8.1` (or use the 30s Safari Bookmarklet / PC-to-iPhone Add-to-Home-Screen).
+- **Android (1-Tap APK, No ZIP)**: Download [`wifi-booster-android.apk`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-android.apk) and install directly.
+- **iPhone (No ZIP · No App Store · `$0`)**: Open the [Online Safari Guide](https://choysang.github.io/wifi-booster/) directly in iPhone Safari — tap to download [`wifi-booster-fwa.user.js`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-fwa.user.js) (for free App Store **Userscripts** auto-button) or 1-tap copy the Safari Bookmarklet!
 
 ---
 
@@ -127,10 +127,8 @@ python3 -m unittest discover -s tests -v   # macOS / Linux
 ### 分别打包好的独立压缩包（下载解压即用）
 - **电脑端一键懒人包**：[releases/wifi-booster-PC-v2.4.zip](releases/wifi-booster-PC-v2.4.zip)（全套默认英文，支持一键切中文）
   - 解压后只看**唯一入口 `OneClick_WifiBooster.bat`**（macOS/Linux 运行 `bash OneClick_WifiBooster.sh`），双击一次 5 秒自动串联：**改前诊断 → 电脑安全调优（60秒回滚 + 自动放行手机端口 8765）→ 自动打开 v2.4 18 因素可视化分数寻位仪 → 改后复测 → 自动弹出改前/改后网页报告**！
-- **Android 直接安装版（`.apk`）**：前往 [GitHub Releases](https://github.com/Choysang/wifi-booster/releases) 下载 `wifi-booster-android.apk` 直接安装（原生 HTTP 直连 `192.168.8.1`，零 CORS、免电脑、免配书签）。
-- **iPhone 零上架（0 元）与手机通用包**：[releases/wifi-booster-Mobile-v2.4.zip](releases/wifi-booster-Mobile-v2.4.zip)
-  - **iPhone 推荐方案（自动弹出按钮）**：在 App Store 免费下载开源扩展 `Userscripts`，导入包内 `wifi-booster-fwa.user.js`，以后 Safari 打开 `192.168.8.1` 自动浮现 `📶 FWA Score` 按钮；
-  - **零装 App 方案**：30 秒 Safari 书签版，或电脑同 Wi-Fi 打开后点「添加到主屏幕」。
+- **Android 直接安装版（免解压 `.apk`）**：直接点下载 [`wifi-booster-android.apk`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-android.apk) 安装即可（原生直连 `192.168.8.1`，零 CORS、免电脑、免配书签）。
+- **iPhone 免解压、免上架（0 元）**：直接用 iPhone Safari 打开 [在线引导页](https://choysang.github.io/wifi-booster/)（不用下压缩包！），一键下载单文件 [`wifi-booster-fwa.user.js`](https://github.com/Choysang/wifi-booster/releases/latest/download/wifi-booster-fwa.user.js) 配合 App Store 免费 `Userscripts` 自动弹出按钮，或一键复制书签代码！
 
 ### 核心亮点
 - **科学打分 × 新手直觉**：采用 **香农非线性 SINR 曲线 × MIMO × (1−BLER) 乘性有效容量 + 非线性上行 RSRP 曲线 + 木桶短板硬封顶（IPv6 黑洞≤54、BLER≥10%≤48、SINR≤0≤42、高温≥85°C≤65）**，并配「5 秒真机验速（Real QoE）」与书桌 Wi-Fi 回程核对，让 0–100 分与真实上网流畅度强正相关。
