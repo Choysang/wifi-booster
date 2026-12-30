@@ -4,7 +4,7 @@
 > **English (Default)** | [中文说明](#中文说明)
 
 An **evidence-first** home Wi-Fi, router, and 5G/4G FWA (CPE) diagnostic toolkit + cross-platform **AI Agent Skill**.  
-Now in **v2.3** with a **Single-Entry One-Click All-in-One Launcher (`OneClick_WifiBooster.bat` / `OneClick_WifiBooster.sh`)** + **18-Factor Physics-Grounded FWA Signal Finder** (Shannon + EN-DC 4G Anchor + CA + Water-Bucket Hard Caps + **10s Bidirectional DL/UL Proof & Under-Load RF Collapse Detection** + **Step-Back 6s Body-Free Sampler** + **Low-E Glass A/B Test** + **Indoor Stop-Loss Verdict**), working on **both Mobile (iOS / Android) and PC (Windows / macOS / Linux)** with 1-click **EN / 中文** switching.
+Now in **v2.4** (**English Default** across all UIs, CLI scripts, and reports, with 1-click **EN / 中文** toggle) with a **Single-Entry One-Click All-in-One Launcher (`OneClick_WifiBooster.bat` / `.sh`)** + **Android Direct-Install `.apk` (GitHub Actions auto-built)** + **iPhone Zero-App-Store Suite** (Safari `Userscripts` auto-button, 30s Bookmarklet, or Add-to-Home-Screen) + **18-Factor Physics-Grounded FWA Signal Finder**.
 
 ---
 
@@ -34,8 +34,9 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 
 | Package | File | Best For |
 |---|---|---|
-| **💻 PC Package** | [releases/wifi-booster-PC-v2.3.zip](releases/wifi-booster-PC-v2.3.zip) | **Single One-Click Entry (`OneClick_WifiBooster.bat` / `.sh`)**: auto-elevates once, runs before-audit → safe PC tuning (60s auto-rollback) + auto-opens mobile LAN port 8765 → auto-detects CPE & launches Visual FWA Score Finder v2.3 → after-audit → auto-opens Before/After Visual HTML Report! |
-| **📱 Mobile Package** | [releases/wifi-booster-Mobile-v2.3.zip](releases/wifi-booster-Mobile-v2.3.zip) | **iOS Safari & Android Chrome Zero-PC Bookmarklet** (runs same-origin on `192.168.8.1`, zero CORS, includes Step-Back 6s & Low-E Glass A/B test) + **Android Termux** full local web server |
+| **💻 PC Package** | [releases/wifi-booster-PC-v2.4.zip](releases/wifi-booster-PC-v2.4.zip) | **Single One-Click Entry (`OneClick_WifiBooster.bat` / `.sh`)**: English default, auto-elevates once, runs before-audit → safe PC tuning (60s auto-rollback) + opens mobile port 8765 → Visual FWA Finder v2.4 → after-audit → opens Before/After Visual HTML Report |
+| **🤖 Android APK** | [GitHub Releases (`wifi-booster-android.apk`)](https://github.com/Choysang/wifi-booster/releases) | **Direct-install Android `.apk`** (built automatically via GitHub Actions from `mobile-app/`): native `CapacitorHttp` talks directly to `192.168.8.1` with **zero CORS, zero PC, zero bookmarks** |
+| **🍎 iPhone / Mobile Pack** | [releases/wifi-booster-Mobile-v2.4.zip](releases/wifi-booster-Mobile-v2.4.zip) | **Zero-App-Store (`$0`) iPhone Suite**: ① Safari `Userscripts` auto-popup (`wifi-booster-fwa.user.js`), ② 30s Safari Bookmarklet, ③ PC-to-iPhone `Add to Home Screen`, plus Android Termux server |
 
 ### What Makes the v2.3 One-Click Flow & 18-Factor FWA Signal Score Finder Complete?
 - **True One-Click Lazy Mode**: Double-click **`OneClick_WifiBooster.bat`** (Windows) or run **`bash OneClick_WifiBooster.sh`** (macOS/Linux) — wait 5 seconds and all 5 phases run automatically end-to-end (press `F` for Finder-only or `R` for 1-click PC rollback right inside the same entry).
@@ -87,8 +88,9 @@ Download directly from the `releases/` folder (pure scripts, tiny ~40–65 KB zi
 - *"My upload saturates the network and causes lag spikes — run a Bufferbloat, RRUL, and dual-stack IPv6 blackhole audit."*
 
 ### Standalone Quick Usage (No AI Needed)
-- **PC (Windows — True 1-Click)**: Unzip `wifi-booster-PC-v2.3.zip` and double-click **`OneClick_WifiBooster.bat`** (wait 5s to auto-run all 5 steps; press `F` for FWA Finder only or `R` to rollback). macOS/Linux: `bash OneClick_WifiBooster.sh`.
-- **Mobile (Zero-PC)**: Unzip `wifi-booster-Mobile-v2.3.zip`, open `mobile-setup-guide.html` in Safari/Chrome, copy the bookmarklet, log in to `http://192.168.8.1`, and tap your saved `FWA Score` bookmark.
+- **PC (Windows — True 1-Click)**: Unzip `wifi-booster-PC-v2.4.zip` and double-click **`OneClick_WifiBooster.bat`** (wait 5s to auto-run all 5 steps; press `F` for FWA Finder only or `R` to rollback). macOS/Linux: `bash OneClick_WifiBooster.sh`.
+- **Android (Direct APK)**: Download `wifi-booster-android.apk` from [GitHub Releases](https://github.com/Choysang/wifi-booster/releases) and install directly.
+- **iPhone (No App Store · `$0`)**: Unzip `wifi-booster-Mobile-v2.4.zip` and open `mobile-setup-guide.html` — install free open-source **Userscripts** from the App Store + import `wifi-booster-fwa.user.js` for an automatic floating `📶 FWA Score` button on `192.168.8.1` (or use the 30s Safari Bookmarklet / PC-to-iPhone Add-to-Home-Screen).
 
 ---
 
@@ -123,11 +125,12 @@ python3 -m unittest discover -s tests -v   # macOS / Linux
 `wifi-booster` 是一套**证据优先**的家庭 Wi-Fi、路由器与 5G/4G 插卡 CPE（FWA）诊断优化工具集 + 标准 AI Agent Skill，支持 **默认英文 + 一键切换中/英双语（`EN / 中文`）**。
 
 ### 分别打包好的独立压缩包（下载解压即用）
-- **电脑端一键懒人包**：[releases/wifi-booster-PC-v2.3.zip](releases/wifi-booster-PC-v2.3.zip)
-  - 解压后只看**唯一入口 `OneClick_WifiBooster.bat`**（macOS/Linux 运行 `bash OneClick_WifiBooster.sh`），双击一次 5 秒自动串联：**改前诊断 → 电脑安全调优（60秒回滚 + 自动放行手机端口 8765）→ 自动打开 v2.3 18 因素可视化分数寻位仪（含 10 秒双向验速+满载掉流监测、退后 1.5 米防人体遮挡采样、Low-E 玻璃开/关窗测试、EN-DC 锚点与室内止损建议）→ 改后复测 → 自动弹出改前/改后网页报告**！
-- **手机端独立包**：[releases/wifi-booster-Mobile-v2.3.zip](releases/wifi-booster-Mobile-v2.3.zip)
-  - **iOS / Android 零电脑零 App 书签版**：已同步集成「退后 1.5 米采样」「Low-E 玻璃测试」「EN-DC 锚点」「室内止损提醒」与 360° 朝向罗盘（同源无 CORS、不存密码）
-  - **Android Termux 本地完整版**：解压后执行 `bash Android_Termux_Start.sh`，浏览器打开 `http://127.0.0.1:8765`
+- **电脑端一键懒人包**：[releases/wifi-booster-PC-v2.4.zip](releases/wifi-booster-PC-v2.4.zip)（全套默认英文，支持一键切中文）
+  - 解压后只看**唯一入口 `OneClick_WifiBooster.bat`**（macOS/Linux 运行 `bash OneClick_WifiBooster.sh`），双击一次 5 秒自动串联：**改前诊断 → 电脑安全调优（60秒回滚 + 自动放行手机端口 8765）→ 自动打开 v2.4 18 因素可视化分数寻位仪 → 改后复测 → 自动弹出改前/改后网页报告**！
+- **Android 直接安装版（`.apk`）**：前往 [GitHub Releases](https://github.com/Choysang/wifi-booster/releases) 下载 `wifi-booster-android.apk` 直接安装（原生 HTTP 直连 `192.168.8.1`，零 CORS、免电脑、免配书签）。
+- **iPhone 零上架（0 元）与手机通用包**：[releases/wifi-booster-Mobile-v2.4.zip](releases/wifi-booster-Mobile-v2.4.zip)
+  - **iPhone 推荐方案（自动弹出按钮）**：在 App Store 免费下载开源扩展 `Userscripts`，导入包内 `wifi-booster-fwa.user.js`，以后 Safari 打开 `192.168.8.1` 自动浮现 `📶 FWA Score` 按钮；
+  - **零装 App 方案**：30 秒 Safari 书签版，或电脑同 Wi-Fi 打开后点「添加到主屏幕」。
 
 ### 核心亮点
 - **科学打分 × 新手直觉**：采用 **香农非线性 SINR 曲线 × MIMO × (1−BLER) 乘性有效容量 + 非线性上行 RSRP 曲线 + 木桶短板硬封顶（IPv6 黑洞≤54、BLER≥10%≤48、SINR≤0≤42、高温≥85°C≤65）**，并配「5 秒真机验速（Real QoE）」与书桌 Wi-Fi 回程核对，让 0–100 分与真实上网流畅度强正相关。

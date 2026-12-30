@@ -148,10 +148,10 @@ function Run-QuickSpotCheck {
 
 function Prompt-Password {
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "  wifi-booster v2.3 5G/4G CPE 实时寻位仪 [适配器: $Provider | $RouterIp]" -ForegroundColor Cyan
+    Write-Host "  wifi-booster v2.4 5G/4G CPE Live Signal Finder [Provider: $Provider | $RouterIp]" -ForegroundColor Cyan
     Write-Host "==================================================================" -ForegroundColor Cyan
-    Write-Host "提示：请输入路由器后台密码（明文回显便于核对大小写，绝不写入磁盘）。" -ForegroundColor DarkGray
-    return (Read-Host -Prompt "请输入 $RouterIp 管理员密码").Trim()
+    Write-Host "Tip: Enter your router admin password (shown for case check, kept strictly in RAM)." -ForegroundColor DarkGray
+    return (Read-Host -Prompt "Enter $RouterIp admin password").Trim()
 }
 
 $session = $null
@@ -234,58 +234,58 @@ try {
 
         if (-not $Once) { Clear-Host }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host ("  wifi-booster v2.3 5G 寻位仪 [$nowStr] 运营商: $($m.Operator)  蜂鸣: " + $(if($beepEnabled){"开"}else{"关"})) -ForegroundColor Cyan
+        Write-Host ("  wifi-booster v2.4 5G Finder [$nowStr] Carrier: $($m.Operator)  Beep: " + $(if($beepEnabled){"ON"}else{"OFF"})) -ForegroundColor Cyan
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host "  [引导] ①竖放窗边离金属框≥15cm退后1.5m -> ②转45°+左右微移5cm -> ③按[P]快速验速(双向压测请用网页版)" -ForegroundColor DarkGray
+        Write-Host "  [Guide] 1) Upright near window (>=15cm from metal) & step back 1.5m -> 2) Spin 45deg + shift 5cm -> 3) Press [P] Speed Check" -ForegroundColor DarkGray
 
         if ($scoreWin.Count -lt 3 -and -not $Once) {
-            Write-Host ("  [直出判定] 稳定采集中 ($($scoreWin.Count)/3)... 请保持机身不动 4 秒") -ForegroundColor Yellow
+            Write-Host ("  [Verdict] Stabilizing ($($scoreWin.Count)/3)... hold router still for 4s") -ForegroundColor Yellow
         } elseif ($eval.Capped) {
-            Write-Host ("  [直出判定] 🚨 短板硬封顶: " + ($eval.CapReasons -join ", ") + " (当前 $smoothScore 分)") -ForegroundColor Red
+            Write-Host ("  [Verdict] HARD CAP ACTIVE: " + ($eval.CapReasons -join ", ") + " (Score $smoothScore)") -ForegroundColor Red
         } elseif ($smoothScore -ge ($bestScore - 2) -and $smoothScore -ge 74) {
-            Write-Host ("  [直出判定] >>> 当前就是目前最佳点位! (5次均分 $smoothScore 分) <<<") -ForegroundColor Green
+            Write-Host ("  [Verdict] >>> BEST SPOT SO FAR! (5-sample avg $smoothScore / 100) <<<") -ForegroundColor Green
         } elseif (($bestScore - $smoothScore) -ge 8) {
-            Write-Host ("  [直出判定] 比历史最高低 -$($bestScore - $smoothScore) 分，建议退回历史最佳位置!") -ForegroundColor Yellow
+            Write-Host ("  [Verdict] WORSE (-$($bestScore - $smoothScore) pts) — move back to your best spot!") -ForegroundColor Yellow
         } else {
-            Write-Host ("  [直出判定] 当前均分 $smoothScore 分 (历史最高 $bestScore 分)，可继续靠窗/旋转 45 度对比") -ForegroundColor Cyan
+            Write-Host ("  [Verdict] Current avg $smoothScore / 100 (Best: $bestScore) — try window or rotate 45deg") -ForegroundColor Cyan
         }
 
         $scoreColor = if ($score -ge 80) { "Green" } elseif ($score -ge 68) { "Cyan" } elseif ($score -ge 52) { "Yellow" } else { "Red" }
-        $grade = if ($score -ge 80) { "极佳 (4K/视频会议/游戏丝滑)" } elseif ($score -ge 68) { "良好 (日常顺畅，微调可更佳)" } elseif ($score -ge 52) { "一般 (上传/视频易抖动)" } else { "较差 (建议移至窗边或排查告警)" }
-        Write-Host ("  当前综合评分 :  {0,3} / 100   [{1}]   {2}" -f $score, (Draw-Bar $score 0 100 20), $grade) -ForegroundColor $scoreColor
-        Write-Host ("  本次历史最高 :  $bestSummary  (@ $bestTime)") -ForegroundColor Magenta
-        Write-Host ("  模型拆解v2.3 :  有效空口容量=$($eval.CapPts)/54  上行余量=$($eval.RsrpPts)/22  SINR波动=±${sinrStd}dB") -ForegroundColor DarkGray
+        $grade = if ($score -ge 80) { "Excellent (Silky 4K/Calls/Gaming)" } elseif ($score -ge 68) { "Good (Smooth daily use)" } elseif ($score -ge 52) { "Fair (Uploads/calls may stutter)" } else { "Weak (Move near window or fix alerts)" }
+        Write-Host ("  Live FWA Score :  {0,3} / 100   [{1}]   {2}" -f $score, (Draw-Bar $score 0 100 20), $grade) -ForegroundColor $scoreColor
+        Write-Host ("  Session Best   :  $bestSummary  (@ $bestTime)") -ForegroundColor Magenta
+        Write-Host ("  v2.4 Breakdown :  EffCapacity=$($eval.CapPts)/54  UplinkRSRP=$($eval.RsrpPts)/22  SINR_Std=+-${sinrStd}dB") -ForegroundColor DarkGray
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
-        Write-Host ("  制式/基站带宽:  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  gNB=$($m.EnodebId) PCI=$($m.PCI) (30s跳变: ${pciFlips}次)")
-        if ($m.IsNsa) { Write-Host ("  NSA 4G 锚点腿:  RSRP=$($m.AnchorRSRP) dBm  |  SINR=$($m.AnchorSINR) dB") -ForegroundColor Yellow }
-        if ($null -ne $m.RSRP) { Write-Host ("  信号强度 RSRP:  {0,4} dBm   [{1}]   (目标: > -80 dBm)" -f $m.RSRP, (Draw-Bar ([double]$m.RSRP) -112 -72 20)) }
+        Write-Host ("  Carrier/Tower  :  $($m.Mode)  |  Band $($m.Band) ($($m.Bandwidth))  |  gNB=$($m.EnodebId) PCI=$($m.PCI) (30s flips: $pciFlips)")
+        if ($m.IsNsa) { Write-Host ("  NSA 4G Anchor  :  RSRP=$($m.AnchorRSRP) dBm  |  SINR=$($m.AnchorSINR) dB") -ForegroundColor Yellow }
+        if ($null -ne $m.RSRP) { Write-Host ("  Signal RSRP    :  {0,4} dBm   [{1}]   (Aim: > -80 dBm)" -f $m.RSRP, (Draw-Bar ([double]$m.RSRP) -112 -72 20)) }
         if ($null -ne $m.SINR) {
             $sinrColor = if ($m.SINR -ge 15) { "Green" } elseif ($m.SINR -ge 10) { "Yellow" } else { "Red" }
-            Write-Host ("  信噪比   SINR:  {0,4} dB    [{1}]   (最关键! 目标: >= 15 dB)" -f $m.SINR, (Draw-Bar ([double]$m.SINR) 0 25 20)) -ForegroundColor $sinrColor
+            Write-Host ("  Quality SINR   :  {0,4} dB    [{1}]   (#1 Driver! Aim: >= 15 dB)" -f $m.SINR, (Draw-Bar ([double]$m.SINR) 0 25 20)) -ForegroundColor $sinrColor
         }
         $rankColor = if ($m.Rank -ge 2) { "Green" } else { "Yellow" }
-        Write-Host ("  MIMO / 误块率:  Rank $($m.Rank)  |  BLER=$($m.BLER)%  |  DL_MCS=$($m.DlMcs) UL_MCS=$($m.UlMcs) CQI=$($m.CQI)") -ForegroundColor $rankColor
+        Write-Host ("  MIMO / BLER    :  Rank $($m.Rank)  |  BLER=$($m.BLER)%  |  DL_MCS=$($m.DlMcs) UL_MCS=$($m.UlMcs) CQI=$($m.CQI)") -ForegroundColor $rankColor
         $tColor = if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 82) { "Red" } elseif ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { "Yellow" } else { "Green" }
-        $v6Text = if ($m.Ipv6Blackhole) { "IPv6黑洞!需重连" } elseif (-not [string]::IsNullOrWhiteSpace($m.WanV6)) { "IPv6正常" } else { "无IPv6" }
-        Write-Host ("  温度/CPU/双栈:  温度=$($m.TemperatureC)°C  |  CPU=$($m.CpuPct)%  |  $v6Text  |  本机跳=$($m.CpeHopMs)ms") -ForegroundColor $tColor
+        $v6Text = if ($m.Ipv6Blackhole) { "IPv6 BLACKHOLE!" } elseif (-not [string]::IsNullOrWhiteSpace($m.WanV6)) { "IPv6 OK" } else { "No IPv6" }
+        Write-Host ("  Temp/CPU/Stack :  Temp=$($m.TemperatureC)C  |  CPU=$($m.CpuPct)%  |  $v6Text  |  Hop=$($m.CpeHopMs)ms") -ForegroundColor $tColor
         Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
-        if ($m.Ipv6Blackhole) { Write-Host "  [🚨 硬告警] 检测到 IPv6 黑洞 (WAN 仅 fe80::)，请进路由器断开重连一次移动网络！" -ForegroundColor Red }
-        if ($eval.StopLoss) { Write-Host "  [🛑 室内止损] 信号已近物理极限，若全屋开窗均如此弱，建议改外置 4x4 天线/室外 CPE 或换运营商卡！" -ForegroundColor Red }
-        if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { Write-Host "  [🔥 散热提醒] 当前机身温度 $($m.TemperatureC)°C 偏高，请避开窗台阳光直晒并垫高底部进风！" -ForegroundColor Yellow }
+        if ($m.Ipv6Blackhole) { Write-Host "  [ALERT] IPv6 Blackhole (WAN fe80:: only) — reconnect mobile data in router admin!" -ForegroundColor Red }
+        if ($eval.StopLoss) { Write-Host "  [STOP-LOSS] Near indoor physical limit — if all open windows stay weak, use external 4x4 antenna / outdoor CPE!" -ForegroundColor Red }
+        if ($null -ne $m.TemperatureC -and $m.TemperatureC -ge 75) { Write-Host "  [HEAT] Modem running warm ($($m.TemperatureC)C) — shade from direct sun & raise base for airflow!" -ForegroundColor Yellow }
         if ($m.Neighbors.Count -gt 0) {
-            Write-Host "  同频邻区干扰:" -ForegroundColor White
+            Write-Host "  Co-channel Neighbor Towers:" -ForegroundColor White
             foreach ($n in $m.Neighbors) {
-                $gapStr = if ($null -ne $m.RSRP -and $null -ne $n.RSRP) { "差 " + ($m.RSRP - $n.RSRP) + " dB" } else { "" }
-                $tag = if ($n.SameFreq) { "[同频竞争]" } else { "[异频]" }
+                $gapStr = if ($null -ne $m.RSRP -and $null -ne $n.RSRP) { "gap " + ($m.RSRP - $n.RSRP) + " dB" } else { "" }
+                $tag = if ($n.SameFreq) { "[Co-Ch]" } else { "[Inter]" }
                 Write-Host ("    $tag PCI=$($n.PCI)  RSRP=$($n.RSRP) dBm ($gapStr)  RSRQ=$($n.RSRQ)  SINR=$($n.SINR)")
             }
             if ($null -ne $domGap) {
                 $gapColor = if ($domGap -ge 10) { "Green" } elseif ($domGap -ge 7) { "Yellow" } else { "Red" }
-                Write-Host ("  => 主邻区优势差: ${domGap} dB  (目标 >= 10 dB)") -ForegroundColor $gapColor
+                Write-Host ("  => Serving-vs-Rival Gap: ${domGap} dB  (Aim >= 10 dB)") -ForegroundColor $gapColor
             }
         }
         Write-Host "==================================================================" -ForegroundColor Cyan
-        Write-Host " 按键: [P] 快速验速(下行+延迟)  [B] 开关音频蜂鸣  [R] 清零最高分  [Q] 安全退出" -ForegroundColor White
+        Write-Host " Keys: [P] Quick DL+Ping Check  [B] Toggle Beep  [R] Reset Best  [Q] Quit" -ForegroundColor White
 
         if ($Once) { break }
 

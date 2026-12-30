@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>wifi-booster v2.4 · Android FWA Signal Score Finder</title>
+<style>
+  :root { --bg:#070c18; --card:#11192d; --card2:#18233d; --border:#253459; --text:#f8fafc; --muted:#94a3b8; --green:#22c55e; --yellow:#f59e0b; --red:#ef4444; --cyan:#38bdf8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; padding:env(safe-area-inset-top,12px) 12px 24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+  .wrap { max-width:560px; margin:0 auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; }
+  .brand { font-size:18px; font-weight:900; } .brand span { color:var(--cyan); }
+  .lang { background:#1e293b; color:var(--cyan); border:1px solid var(--cyan); border-radius:999px; padding:5px 12px; font-weight:700; font-size:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:15px; padding:14px; margin-bottom:11px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:6px 0 3px; }
+  input, select { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:#0b1222; color:#fff; font-size:15px; }
+  .btn-row { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; justify-content:center; }
+  .btn { cursor:pointer; border:none; border-radius:10px; padding:10px 14px; font-size:13px; font-weight:700; color:#fff; background:#2563eb; }
+  .btn.green { background:#16a34a; } .btn.sec { background:var(--card2); border:1px solid var(--border); }
+  .verdict { border-radius:14px; padding:13px; border:2px solid var(--cyan); background:var(--card); text-align:center; font-weight:800; font-size:15px; margin-bottom:10px; }
+  .alert { padding:9px 11px; border-radius:10px; margin-bottom:8px; font-size:12px; background:rgba(239,68,68,.18); border:1px solid #ef4444; color:#fecaca; }
+  .dirs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">wifi-booster <span id="sub">FWA Score</span></div>
+    <button class="lang" id="langBtn" onclick="toggleLang()">中文</button>
+  </div>
+
+  <!-- Login Card -->
+  <div class="card" id="loginCard">
+    <div style="font-weight:800;font-size:15px;" id="lTitle">Connect to Your 5G / 4G FWA Router</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:3px;" id="lDesc">Native direct LAN connection (Zero CORS, Zero PC, password kept strictly in RAM).</div>
+    <label id="lblProv">CPE Adapter</label>
+    <select id="provider">
+      <option value="zlt">Tozed / ZLT (Verified: ZLT X100M)</option>
+      <option value="zte">ZTE (Template)</option>
+      <option value="demo">Demo Mode (No Router Needed)</option>
+    </select>
+    <label id="lblIp">Router IP (on back sticker)</label>
+    <input id="routerIp" value="192.168.8.1" />
+    <label id="lblUser">Admin Username</label>
+    <input id="username" value="admin" />
+    <label id="lblPass">Admin Password (RAM only)</label>
+    <input id="password" type="text" autocomplete="off" placeholder="Case-sensitive sticker Password" />
+    <div id="loginErr" class="alert hidden" style="margin-top:8px;"></div>
+    <div class="btn-row" style="justify-content:flex-start;">
+      <button class="btn" id="btnGo" onclick="doLogin()">Start Signal Finder</button>
+      <button class="btn sec" id="btnDemo" onclick="startDemo()">Try Demo Mode</button>
+    </div>
+  </div>
+
+  <!-- Live Dashboard -->
+  <div id="dash" class="hidden">
+    <div id="guideBox" class="card" style="font-size:12px;color:#cbd5e1;padding:10px 12px;"></div>
+    <div id="verdict" class="verdict">⏳ Stabilizing...</div>
+    <div id="warns"></div>
+    <div class="card" style="text-align:center;">
+      <div id="scoreNum" style="font-size:66px;font-weight:900;line-height:1;">--</div>
+      <div id="gradeTxt" style="font-size:15px;font-weight:800;margin-top:4px;">--</div>
+      <div id="qoeTxt" style="font-size:12px;color:#e2e8f0;background:var(--card2);padding:7px 10px;border-radius:9px;margin-top:6px;">--</div>
+      <div id="smoothTxt" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
+      <div class="btn-row">
+        <button class="btn green" id="btnSave" onclick="saveSpot()">📍 Save Spot</button>
+        <button class="btn sec" id="btnBeep" onclick="toggleBeep()">🔇 Beep: Off</button>
+        <button class="btn sec" id="btnStep" onclick="runStepBack()">🚶 Step-Back</button>
+        <button class="btn sec" id="btnGlass" onclick="runGlass()">🪟 Low-E Glass</button>
+        <button class="btn sec" id="btnOut" onclick="doLogout()">Disconnect</button>
+      </div>
+      <div id="toolBox" class="hidden" style="margin-top:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:9px;font-size:12px;text-align:left;color:#cbd5e1;"></div>
+    </div>
+
+    <div class="card">
+      <div id="dirTitle" style="font-weight:800;font-size:13px;">🧭 360° Orientation Score</div>
+      <div id="dirs" class="dirs"></div>
+    </div>
+
+    <div class="card">
+      <div id="spTitle" style="font-weight:800;font-size:13px;margin-bottom:6px;">🏆 Saved Spots (Ranked by Score)</div>
+      <div id="spotsBox" style="font-size:12px;color:var(--muted);">--</div>
+    </div>
+
+    <details class="card" style="padding:10px 12px;">
+      <summary id="techLbl" style="font-weight:700;font-size:13px;color:var(--cyan);cursor:pointer;">🔬 What Metrics Mean &amp; Technical Details</summary>
+      <div id="techBox" style="font-size:12px;color:#cbd5e1;margin-top:8px;line-height:1.55;">--</div>
+    </details>
+  </div>
+</div>
+
+<script>
+// Pure-JS SHA-256 (works reliably on http:// origins in Android WebView where crypto.subtle is unavailable)
+function sha256(str) {
+  const K = [1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298];
+  const bytes = new TextEncoder().encode(str);
+  const l = bytes.length * 8;
+  const words = [];
+  for (let i = 0; i < bytes.length; i++) words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
+  words[l >> 5] |= 0x80 << (24 - (l % 32));
+  words[(((l + 64) >> 9) << 4) + 15] = l;
+  let H = [1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];
+  const W = new Array(64);
+  for (let i = 0; i < words.length; i += 16) {
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let t = 0; t < 64; t++) {
+      if (t < 16) W[t] = words[i + t] | 0;
+      else {
+        const s0 = ((W[t-15]>>>7)|(W[t-15]<<25)) ^ ((W[t-15]>>>18)|(W[t-15]<<14)) ^ (W[t-15]>>>3);
+        const s1 = ((W[t-2]>>>17)|(W[t-2]<<15)) ^ ((W[t-2]>>>19)|(W[t-2]<<13)) ^ (W[t-2]>>>10);
+        W[t] = (W[t-16] + s0 + W[t-7] + s1) | 0;
+      }
+      const S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[t] + W[t]) | 0;
+      const S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H = [(H[0]+a)|0,(H[1]+b)|0,(H[2]+c)|0,(H[3]+d)|0,(H[4]+e)|0,(H[5]+f)|0,(H[6]+g)|0,(H[7]+h)|0];
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+async function nativePost(url, payload) {
+  const capHttp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (capHttp && capHttp.post) {
+    const r = await capHttp.post({ url, headers: { "Content-Type": "application/json" }, data: payload, connectTimeout: 5000, readTimeout: 5000 });
+    return typeof r.data === "string" ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  return r.json();
+}
+
+async function nativeGet(url, headers = {}) {
+  const capHttp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (capHttp && capHttp.get) {
+    const r = await capHttp.get({ url, headers, connectTimeout: 5000, readTimeout: 5000 });
+    return typeof r.data === "string" ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetch(url, { headers });
+  return r.json();
+}
+
+const num = (v) => { const s = String(v ?? "").replace(/[^0-9\-]/g, ""); return s && s !== "-" ? parseInt(s, 10) : null; };
+const lastCsv = (v) => { const a = String(v ?? "").trim().split(",").map(x => x.trim()).filter(Boolean); return a.length ? parseFloat(a[a.length - 1]) : null; };
+const shannonSinr = (s) => { if (s === null) return 0.55; const c = Math.max(-8, Math.min(26, s)); const se = Math.min(7.406, Math.log2(1 + Math.pow(10, c / 10))); return Math.max(0.05, Math.min(1, Math.pow(se / 7.406, 0.65))); };
+const rsrpNorm = (x) => { if (x === null) return 0.5; if (x <= -115) return 0; if (x >= -70) return 1; if (x < -95) return 0.25 * ((x + 115) / 20); if (x < -78) return 0.25 + 0.62 * ((x + 95) / 17); return 0.87 + 0.13 * ((x + 78) / 8); };
+const col = (s) => (s >= 80 ? "#22c55e" : s >= 68 ? "#38bdf8" : s >= 52 ? "#f59e0b" : "#ef4444");
+
+let lang = localStorage.getItem("wb_lang") || "en";
+let prov = "zlt", rIp = "192.168.8.1", sid = "", tok = "", timer = null, beepOn = false, audioCtx = null;
+let hist = [], pciWin = [], sinrWin = [], best = -1, bestName = "Spot", spots = [], compass = {}, curDeg = 0, lastSnap = null, glassC = null, demoStep = 0;
+
+function beep(sc) {
+  if (!beepOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = Math.max(320, Math.min(1800, 320 + sc * 14));
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.11);
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.12);
+  } catch {}
+}
+
+function toggleLang() { lang = lang === "en" ? "zh" : "en"; localStorage.setItem("wb_lang", lang); applyI18n(); }
+function toggleBeep() { beepOn = !beepOn; applyI18n(); if (beepOn) beep(75); }
+
+function applyI18n() {
+  const zh = lang === "zh";
+  document.getElementById("langBtn").textContent = zh ? "EN" : "中文";
+  document.getElementById("sub").textContent = zh ? "FWA 分数寻位" : "FWA Score";
+  document.getElementById("lTitle").textContent = zh ? "连接你的 5G / 4G FWA 路由器" : "Connect to Your 5G / 4G FWA Router";
+  document.getElementById("lDesc").textContent = zh ? "安卓原生直连局域网（零 CORS、免电脑、密码仅驻留内存）。" : "Native direct LAN connection (Zero CORS, Zero PC, password kept strictly in RAM).";
+  document.getElementById("btnGo").textContent = zh ? "开始寻位打分" : "Start Signal Finder";
+  document.getElementById("btnDemo").textContent = zh ? "演示模式" : "Try Demo Mode";
+  document.getElementById("guideBox").innerHTML = zh
+    ? "<strong>操作 3 步：</strong>① 竖直放窗边高处（离窗框≥15cm）点「🚶 退后采样」→ ② 顺时针转 45° 找 👑 最高分再左右微移 5cm → ③ 用「🪟 玻璃测试」排雷并记录对比！"
+    : "<strong>3 Easy Steps:</strong> ① Place upright near window (≥15cm from metal) &amp; tap '🚶 Step-Back' → ② Spin 45° for 👑 angle &amp; micro-shift ±5cm → ③ Check '🪟 Low-E Glass' &amp; Save Spot!";
+  document.getElementById("btnSave").textContent = zh ? "📍 记录位置" : "📍 Save Spot";
+  document.getElementById("btnBeep").textContent = beepOn ? (zh ? "🔊 听声: 开" : "🔊 Beep: On") : (zh ? "🔇 听声: 关" : "🔇 Beep: Off");
+  document.getElementById("btnStep").textContent = zh ? "🚶 退后采样" : "🚶 Step-Back";
+  document.getElementById("btnGlass").textContent = zh ? "🪟 玻璃测试" : "🪟 Low-E Glass";
+  document.getElementById("btnOut").textContent = zh ? "断开" : "Disconnect";
+  document.getElementById("dirTitle").textContent = zh ? "🧭 360° 朝向打分（转 45° 停 6 秒点一格）" : "🧭 360° Orientation Score (Spin 45°, wait 6s, tap)";
+  document.getElementById("spTitle").textContent = zh ? "🏆 位置分数排行榜" : "🏆 Saved Spots (Ranked by Score)";
+  document.getElementById("techLbl").textContent = zh ? "🔬 指标白话解释与底层参数" : "🔬 What Metrics Mean & Technical Details";
+  renderDirs(); renderSpots();
+  if (lastSnap) drawSnap(lastSnap);
+}
+
+async function doLogin() {
+  const errEl = document.getElementById("loginErr");
+  errEl.classList.add("hidden");
+  prov = document.getElementById("provider").value;
+  rIp = document.getElementById("routerIp").value.trim() || "192.168.8.1";
+  const user = document.getElementById("username").value.trim() || "admin";
+  const pass = document.getElementById("password").value.trim();
+  try {
+    if (prov === "zlt") {
+      const url = `http://${rIp}/cgi-bin/http.cgi`;
+      const tResp = await nativePost(url, { cmd: 232, method: "GET", sessionId: "" });
+      if (!tResp || !tResp.success) throw new Error("Cannot reach router. Connect to its Wi-Fi first.");
+      const randSid = sha256(String(Date.now()) + Math.random());
+      const pwHash = sha256(String(tResp.token || "") + pass);
+      const lResp = await nativePost(url, { cmd: 100, method: "POST", sessionId: randSid, username: user, passwd: pwHash, isAutoUpgrade: "0", language: "en" });
+      if (!lResp || !lResp.success || !lResp.sessionId) throw new Error("Login failed. Check case-sensitive password.");
+      sid = lResp.sessionId; tok = lResp.token || "";
+    }
+    hist = []; pciWin = []; sinrWin = []; best = -1;
+    document.getElementById("loginCard").classList.add("hidden");
+    document.getElementById("dash").classList.remove("hidden");
+    applyI18n(); poll();
+    if (timer) clearInterval(timer);
+    timer = setInterval(poll, 2000);
+  } catch (e) {
+    errEl.textContent = e.message || String(e);
+    errEl.classList.remove("hidden");
+  }
+}
+
+function startDemo() { document.getElementById("provider").value = "demo"; doLogin(); }
+
+async function doLogout() {
+  if (timer) clearInterval(timer); timer = null;
+  if (prov === "zlt" && sid) { try { await nativePost(`http://${rIp}/cgi-bin/http.cgi`, { cmd: 101, method: "POST", sessionId: sid, token: tok, language: "en" }); } catch {} }
+  sid = ""; tok = "";
+  document.getElementById("dash").classList.add("hidden");
+  document.getElementById("loginCard").classList.remove("hidden");
+}
+
+function renderDirs() {
+  const zh = lang === "zh";
+  let bDeg = null, bSc = -1;
+  Object.entries(compass).forEach(([d, v]) => { if (v > bSc) { bSc = v; bDeg = Number(d); } });
+  document.getElementById("dirs").innerHTML = [0,45,90,135,180,225,270,315].map(d => {
+    const v = compass[d];
+    return `<button onclick="tapDir(${d})" style="background:${v!=null?col(v):'#18233d'};color:#fff;border:${d===curDeg?'2px solid #fff':'1px solid #334155'};border-radius:8px;padding:8px 4px;font-size:12px;font-weight:800;">${d===bDeg?'👑':''}${d}°<br/>${v!=null?v:(zh?'点记':'Tap')}</button>`;
+  }).join("");
+}
+
+function tapDir(d) {
+  curDeg = d;
+  if (hist.length) { const r5 = hist.slice(-5); compass[d] = Math.round(r5.reduce((a,x)=>a+x.score,0)/r5.length); }
+  renderDirs();
+}
+
+function saveSpot() {
+  if (!hist.length) return;
+  const zh = lang === "zh";
+  const name = prompt(zh ? "给当前位置起个名字：" : "Name this spot:", (zh ? "窗位 " : "Spot ") + (spots.length + 1));
+  if (!name) return;
+  const r5 = hist.slice(-5), sm = Math.round(r5.reduce((a,x)=>a+x.score,0)/r5.length);
+  const tStr = lastSnap ? ` (${lastSnap.enb ? 'gNB'+lastSnap.enb+'/' : ''}PCI ${lastSnap.pci || '-'})` : "";
+  spots.push({ name: `${name} · ${curDeg}°${tStr}`, score: sm });
+  spots.sort((a,b) => b.score - a.score);
+  renderSpots();
+}
+
+function renderSpots() {
+  const zh = lang === "zh", box = document.getElementById("spotsBox");
+  if (!spots.length) { box.textContent = zh ? "停稳 6 秒后点「📍 记录位置」对比房间" : "Wait 6s then tap '📍 Save Spot' to rank rooms."; return; }
+  box.innerHTML = spots.map((s,i) => `<div style="padding:6px 0;border-bottom:1px solid #253459;color:#f8fafc;display:flex;justify-content:space-between;"><span><strong>${i===0?'👑 #1':'#'+(i+1)}</strong> ${s.name}</span><strong style="color:${col(s.score)};font-size:15px;">${s.score}/100</strong></div>`).join("");
+}
+
+function runStepBack() {
+  const zh = lang === "zh", box = document.getElementById("toolBox");
+  box.classList.remove("hidden");
+  let left = 4;
+  box.textContent = zh ? `🚶 请放下手机并退后 1.5 米 (${left}s)...` : `🚶 Put router down & step 1.5m away (${left}s)...`;
+  const iv = setInterval(() => {
+    left--;
+    if (left > 0) box.textContent = zh ? `🚶 请保持退后 1.5 米 (${left}s)...` : `🚶 Stay 1.5m away (${left}s)...`;
+    else {
+      clearInterval(iv);
+      box.textContent = zh ? "⏳ 无遮挡纯净采样中 (6s)..." : "⏳ Capturing 3 clean body-free samples (6s)...";
+      setTimeout(() => {
+        const r3 = hist.slice(-3), av = r3.length ? Math.round(r3.reduce((a,x)=>a+x.score,0)/r3.length) : "--";
+        beep(typeof av === "number" ? av : 80);
+        box.innerHTML = zh ? `✅ <b>免人体遮挡纯净分：${av}/100</b>（RSRP ${lastSnap?.rsrp ?? '-'} dBm · SINR ${lastSnap?.sinr ?? '-'} dB）` : `✅ <b>Clean Body-Free Score: ${av}/100</b> (RSRP ${lastSnap?.rsrp ?? '-'} dBm · SINR ${lastSnap?.sinr ?? '-'} dB)`;
+      }, 6200);
+    }
+  }, 1000);
+}
+
+function runGlass() {
+  const zh = lang === "zh", box = document.getElementById("toolBox");
+  box.classList.remove("hidden");
+  if (!lastSnap) return;
+  if (!glassC) {
+    glassC = { rsrp: lastSnap.rsrp, sc: lastSnap.sm };
+    box.textContent = zh ? `🪟 已记【关窗】：RSRP ${glassC.rsrp} dBm (${glassC.sc}分)。打开窗户原位停 6 秒再点一次完成对比！` : `🪟 CLOSED saved: RSRP ${glassC.rsrp} dBm (${glassC.sc}). Open window at same spot, wait 6s, tap '🪟 Low-E Glass' again!`;
+  } else {
+    const dr = (lastSnap.rsrp != null && glassC.rsrp != null) ? lastSnap.rsrp - glassC.rsrp : 0, ds = lastSnap.sm - glassC.sc;
+    box.innerHTML = (dr >= 8 || ds >= 12)
+      ? (zh ? `🚨 <b>确诊 Low-E 镀膜玻璃！</b>开窗暴涨 +${dr} dB (+${ds}分)，建议换未镀膜窗或用室外 CPE。` : `🚨 <b>Low-E Metallic Glass Confirmed!</b> +${dr} dB (+${ds} pts) when open — use uncoated window or outdoor CPE.`)
+      : (zh ? `✅ <b>玻璃透波正常</b>（变化 ${dr>=0?'+':''}${dr} dB / ${ds>=0?'+':''}${ds}分）。` : `✅ <b>RF-Friendly Glass</b> (${dr>=0?'+':''}${dr} dB / ${ds>=0?'+':''}${ds} pts).`);
+    glassC = null;
+  }
+}
+
+function drawSnap(x) {
+  const zh = lang === "zh";
+  const topBest = Math.max(best, spots.length ? spots[0].score : -1);
+  const topName = (spots.length && spots[0].score >= best) ? spots[0].name : bestName;
+  const v = document.getElementById("verdict");
+  if (hist.length < 3) { v.style.borderColor = "#38bdf8"; v.textContent = zh ? `⏳ 稳定采集中 (${hist.length}/3)...` : `⏳ Hold still (${hist.length}/3)... stabilizing`; }
+  else if (x.v6Blackhole) { v.style.borderColor = "#ef4444"; v.textContent = zh ? "🚨 IPv6 黑洞封顶 (≤54) — 请在后台重连移动网络" : "🚨 IPv6 Blackhole Cap (≤54) — Reconnect mobile data"; }
+  else if (x.sm >= topBest - 2 && x.sm >= 74) { v.style.borderColor = "#22c55e"; v.textContent = zh ? `🏆 当前就是目前最佳！（${x.sm}/100 分）` : `🏆 BEST SPOT SO FAR! (Score ${x.sm}/100)`; }
+  else if (topBest - x.sm >= 8) { v.style.borderColor = "#f59e0b"; v.textContent = zh ? `⬇️ 低了 -${topBest - x.sm} 分 — 退回 ${topName} (${topBest})` : `⬇️ WORSE (-${topBest - x.sm}) — Go back to ${topName} (${topBest})`; }
+  else { v.style.borderColor = "#38bdf8"; v.textContent = zh ? `🔎 当前 ${x.sm}/100（最高 ${topBest}）— 继续挪窗或转 45°` : `🔎 Score ${x.sm}/100 (Best: ${topBest}) — Try another spot/angle`; }
+
+  const ws = [];
+  if (x.v6Blackhole) ws.push(zh ? "🚨 IPv6 黑洞（总分≤54）" : "🚨 IPv6 Blackhole (capped ≤54)");
+  if (x.stopLoss) ws.push(zh ? "🛑 已近室内物理极限：若全屋开窗均如此弱，请考虑外置 4×4 天线/室外 CPE" : "🛑 Indoor physical limit: if all open windows stay weak, use external 4×4 antenna / outdoor CPE");
+  if (x.temp !== null && x.temp >= 75) ws.push(zh ? `🔥 机身偏热 ${x.temp}°C，避开阳光直晒` : `🔥 Warm (${x.temp}°C) — keep shaded & ventilated`);
+  document.getElementById("warns").innerHTML = ws.map(w => `<div class="alert">${w}</div>`).join("");
+
+  const sn = document.getElementById("scoreNum"); sn.textContent = x.sc; sn.style.color = col(x.sc);
+  document.getElementById("gradeTxt").textContent = x.sc >= 80 ? (zh ? "极佳" : "Excellent") : x.sc >= 68 ? (zh ? "良好" : "Good") : x.sc >= 52 ? (zh ? "一般" : "Fair") : (zh ? "较差" : "Weak");
+  document.getElementById("qoeTxt").textContent = x.sc >= 80 ? (zh ? "✨ 4K、高清视频会议、游戏与上传都很稳" : "✨ Silky smooth: 4K, video calls, gaming & uploads") : x.sc >= 68 ? (zh ? "✨ 日常流畅，微调角度还能更快" : "✨ Smooth daily use; fine-tune angle for headroom") : (zh ? "✨ 偏慢或易抖动，请移至窗边高处或排查告警" : "✨ Slow/stuttery — move near window or fix alerts");
+  document.getElementById("smoothTxt").textContent = zh ? `5次均分: ${x.sm} | 最高: ${topBest}` : `5-sample avg: ${x.sm} | Best: ${topBest}`;
+  document.getElementById("techBox").innerHTML = `<b>Tower:</b> ${x.mode} ${x.band} (${x.bw}MHz) · gNB ${x.enb||'-'} / PCI ${x.pci||'-'}<br/><b>RSRP:</b> ${x.rsrp??'-'} dBm · <b>SINR:</b> ${x.sinr??'-'} dB · <b>Rank:</b> ${x.rank??'-'} · <b>BLER:</b> ${x.bler??'-'}% · <b>UL_MCS:</b> ${x.ulMcs??'-'}<br/><b>Co-Ch Gap:</b> ${x.gap??'-'} dB · <b>Temp:</b> ${x.temp??'-'}°C · <b>CPU:</b> ${x.cpu??'-'}%`;
+}
+
+async function poll() {
+  try {
+    let mode = "5G(SA)", is5g = true, isNsa = false, bw = 100, caBw = 0, caActive = false, band = "n78", pci = "346", enb = "3146513";
+    let rsrp = -72, sinr = 15, rsrq = -9, rank = 2, bler = 0, ulMcs = 24, ancRsrp = null, ancSinr = null, gap = 11, temp = 68, cpu = 50, v6Blackhole = false;
+    if (prov === "demo") {
+      demoStep++; const ph = Math.floor(demoStep / 4) % 3;
+      if (ph === 0) { rsrp = -91; sinr = 5; rank = 1; bler = 7; gap = 4; temp = 73; }
+      else if (ph === 1) { rsrp = -79; sinr = 12; rank = 2; bler = 1; gap = 9; temp = 75; }
+    } else if (prov === "zlt") {
+      const url = `http://${rIp}/cgi-bin/http.cgi`;
+      const cgi = (cmd) => nativePost(url, { cmd, method: "GET", sessionId: sid, language: "en" });
+      const [net, nb, r133, cpuR, tmpR] = await Promise.all([cgi(205), cgi(282), cgi(133), cgi(1015), cgi(1016)]);
+      if (!net || !net.success) throw new Error("Session expired");
+      mode = String(net.network_type_str || ""); is5g = mode.toUpperCase().includes("5G") || !!net.RSRP_5G;
+      bw = num(is5g ? net.bandwidth_5g : net.bandwidth) || (is5g ? 40 : 15);
+      caBw = num(net.ca_bandwidth) || 0; caActive = caBw > 0 || !!String(net.CA_COMBINATION || "").trim();
+      rsrp = num(is5g ? net.RSRP_5G : net.RSRP); sinr = num(is5g ? net.SINR_5G : net.SINR);
+      ancRsrp = is5g ? num(net.RSRP) : null; ancSinr = is5g ? num(net.SINR) : null;
+      isNsa = mode.toUpperCase().includes("NSA") || (is5g && ancRsrp !== null);
+      const rqR = num(is5g ? net.RSRQ_5G : net.RSRQ); rsrq = (rqR !== null && rqR >= -43 && rqR <= 0) ? rqR : null;
+      rank = num(is5g ? net.rank_5g : net.rank_4g); bler = num(is5g ? net.bler_5g : net.bler_4g); ulMcs = num(is5g ? net.ul_mcs_5g : net.ul_mcs);
+      pci = String((is5g ? net.PCI_5G : net.PCI) || ""); enb = String((is5g ? net.ENODEBID_5G : net.ENODEBID) || "");
+      band = is5g ? "n" + (net.currentband_5g || "") : "B" + (net.currentband || "");
+      const freq = String((is5g ? net.FREQ_5G : net.FREQ) || "");
+      let strongCo = null;
+      String((is5g ? nb.nr_info : nb.lte_info) || "").split(";").forEach(e => { const p = e.split(","); if (p.length >= 3 && p[0].trim() === freq) { const nr = num(p[2]); if (nr !== null && (strongCo === null || nr > strongCo)) strongCo = nr; } });
+      gap = (rsrp !== null && strongCo !== null) ? rsrp - strongCo : null;
+      temp = tmpR.success ? lastCsv(tmpR.graph_temperature) : null;
+      cpu = cpuR.success ? lastCsv(cpuR.graph_usage_rate) : null;
+      const w6 = String(r133.wan_ipv6_ip || ""); v6Blackhole = !!r133.wan_ipv6_dns && (!w6 || w6.toLowerCase().startsWith("fe80:"));
+    } else if (prov === "zte") {
+      const z = await nativeGet(`http://${rIp}/goform/goform_get_cmd_process?isTest=false&cmd=network_type,nr5g_pci,nr5g_action_band,Z5g_rsrp,Z5g_rsrq,Z5g_SINR,lte_rsrp,lte_rsrq,lte_snr,lte_pci&multi_data=1`, { Referer: `http://${rIp}/index.html` });
+      is5g = !!String(z.Z5g_rsrp || "").trim(); mode = String(z.network_type || (is5g ? "5G" : "4G"));
+      band = String(z.nr5g_action_band || "-"); pci = String((is5g ? z.nr5g_pci : z.lte_pci) || ""); enb = "";
+      rsrp = num(is5g ? z.Z5g_rsrp : z.lte_rsrp); sinr = num(is5g ? z.Z5g_SINR : z.lte_snr); rsrq = num(is5g ? z.Z5g_rsrq : z.lte_rsrq);
+      ancRsrp = is5g ? num(z.lte_rsrp) : null; ancSinr = is5g ? num(z.lte_snr) : null; isNsa = is5g && ancRsrp !== null;
+      rank = null; bler = null; ulMcs = null; gap = null; temp = null; cpu = null; v6Blackhole = false;
+    }
+
+    const now = Date.now();
+    if (pci) pciWin.push([now, pci]); pciWin = pciWin.filter(x => now - x[0] <= 30000);
+    let flips = 0; for (let i = 1; i < pciWin.length; i++) if (pciWin[i][1] !== pciWin[i-1][1]) flips++;
+    if (sinr !== null) { sinrWin.push(sinr); if (sinrWin.length > 15) sinrWin.shift(); }
+    let sinrStd = 0;
+    if (sinrWin.length >= 3) { const avg = sinrWin.reduce((a,b)=>a+b,0)/sinrWin.length; sinrStd = Math.sqrt(sinrWin.reduce((a,b)=>a+(b-avg)*(b-avg),0)/sinrWin.length); }
+
+    const effBw = bw + (caBw > 0 ? caBw : (caActive ? 20 : 0));
+    let bwF = is5g ? Math.min(1, 0.48 + 0.52 * Math.sqrt(Math.max(5, Math.min(100, effBw)) / 100) + ((mode.toUpperCase().includes("SA") && !isNsa) ? 0.03 : 0))
+                   : Math.min(0.66, 0.28 + 0.30 * Math.sqrt(Math.max(5, Math.min(60, effBw)) / 20));
+    if (caActive || caBw > 0) bwF = Math.min(1, bwF + (is5g ? 0.08 : 0.06));
+    const rkF = rank === null ? 0.85 : rank >= 4 ? 1.0 : rank === 2 ? 0.93 : rank === 1 ? 0.66 : 0.35;
+    const blF = bler === null ? 0.96 : Math.max(0.30, 1 - (Math.max(0, bler) / 100) * 2.2);
+    let sc = 54 * bwF * (0.18 + 0.82 * shannonSinr(sinr)) * rkF * blF + 22 * rsrpNorm(rsrp)
+      + (rsrq === null ? 3.8 : Math.max(0, Math.min(6, ((rsrq + 18) / 11) * 6)))
+      + (gap === null ? 6.5 : Math.max(0, Math.min(8, ((gap + 2) / 14) * 8)))
+      + Math.max(0, 10 - Math.min(6, flips * 2.5) - Math.min(4, Math.max(0, sinrStd - 1.2) * 0.9))
+      - (temp !== null ? (temp >= 85 ? 10 : temp >= 82 ? 6 : temp >= 78 ? 2 : 0) : 0);
+    if (v6Blackhole) sc = Math.min(sc, 54);
+    if (bler !== null && bler >= 10) sc = Math.min(sc, 48);
+    if (sinr !== null && sinr <= 0) sc = Math.min(sc, 42);
+    if (rsrp !== null && rsrp <= -108) sc = Math.min(sc, 40);
+    if (temp !== null && temp >= 85) sc = Math.min(sc, 65);
+    if (isNsa && ((ancRsrp !== null && ancRsrp <= -105) || (ancSinr !== null && ancSinr <= 0))) sc = Math.min(sc, 58);
+    sc = Math.max(0, Math.min(100, Math.round(sc)));
+    const stopLoss = (rsrp !== null && rsrp <= -100) || (sinr !== null && sinr <= 3 && rsrp !== null && rsrp <= -95);
+
+    hist.push({ score: sc }); if (hist.length > 20) hist.shift();
+    const r5 = hist.slice(-5), sm = Math.round(r5.reduce((a,x)=>a+x.score,0)/r5.length);
+    if (hist.length >= 3 && sm > best) { best = sm; bestName = `Prev (${curDeg}°)`; }
+    beep(sc);
+    lastSnap = { sc, sm, mode, isNsa, band, bw, pci, enb, rsrp, sinr, rank, bler, ulMcs, gap, temp, cpu, v6Blackhole, stopLoss };
+    drawSnap(lastSnap);
+  } catch (e) {
+    document.getElementById("verdict").textContent = "Error: " + (e.message || e);
+  }
+}
+applyI18n();
+</script>
+</body>
+</html>

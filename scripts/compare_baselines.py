@@ -20,18 +20,18 @@ def get_nested(data: dict[str, Any], *keys: str) -> Any:
     return cur
 
 
-def fmt_num(val: Any, unit: str = "") -> str:
+def fmt_num(val: Any, unit: str = "", lang: str = "en") -> str:
     if val is None:
         return "-"
     if isinstance(val, bool):
-        return "是" if val else "否"
+        return ("是" if val else "否") if lang == "zh" else ("Yes" if val else "No")
     if isinstance(val, float):
         text = f"{val:.2f}".rstrip("0").rstrip(".")
         return f"{text}{unit}"
     return f"{val}{unit}"
 
 
-def fmt_delta(before: Any, after: Any, higher_is_better: bool | None = None, unit: str = "") -> str:
+def fmt_delta(before: Any, after: Any, higher_is_better: bool | None = None, unit: str = "", lang: str = "en") -> str:
     if not isinstance(before, (int, float)) or not isinstance(after, (int, float)):
         return "-"
     if before < 0 or after < 0:
@@ -44,9 +44,9 @@ def fmt_delta(before: Any, after: Any, higher_is_better: bool | None = None, uni
         diff_str = "0"
     tag = ""
     if higher_is_better is True:
-        tag = " ↑改善" if diff > 0 else (" ↓变差" if diff < 0 else "")
+        tag = (" ↑改善" if lang == "zh" else " ↑Improved") if diff > 0 else ((" ↓变差" if lang == "zh" else " ↓Worse") if diff < 0 else "")
     elif higher_is_better is False:
-        tag = " ↓改善" if diff < 0 else (" ↑变差" if diff > 0 else "")
+        tag = (" ↓改善" if lang == "zh" else " ↓Improved") if diff < 0 else ((" ↑变差" if lang == "zh" else " ↑Worse") if diff > 0 else "")
     return f"{diff_str}{unit}{pct}{tag}"
 
 
@@ -67,39 +67,40 @@ def bufferbloat_grade(idle_ms: Any, loaded_ms: Any) -> str:
     return "F"
 
 
-def _collect_rows(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[str, Any, Any, str, bool | None]]:
+def _collect_rows(before: dict[str, Any], after: dict[str, Any], lang: str = "en") -> list[tuple[str, Any, Any, str, bool | None]]:
     b_ul_grade = bufferbloat_grade(get_nested(before, "throughput", "idle_wan", "avg_ms"), get_nested(before, "throughput", "ul_wan", "avg_ms"))
     a_ul_grade = bufferbloat_grade(get_nested(after, "throughput", "idle_wan", "avg_ms"), get_nested(after, "throughput", "ul_wan", "avg_ms"))
+    zh = lang == "zh"
     return [
-        ("Wi-Fi 信道 / 频宽 (MHz)",
+        ("Wi-Fi 信道 / 频宽 (MHz)" if zh else "Wi-Fi Channel / Width (MHz)",
          f"{get_nested(before, 'wifi', 'channel') or '-'} / {get_nested(before, 'wifi', 'width_mhz') or '-'}MHz",
          f"{get_nested(after, 'wifi', 'channel') or '-'} / {get_nested(after, 'wifi', 'width_mhz') or '-'}MHz",
          "", None),
-        ("Wi-Fi 信号 RSSI (dBm)",
+        ("Wi-Fi 信号 RSSI (dBm)" if zh else "Wi-Fi Signal RSSI (dBm)",
          get_nested(before, "wifi", "rssi_dbm"),
          get_nested(after, "wifi", "rssi_dbm"),
          " dBm", None),
-        ("网关 Ping 均值 (ms)",
+        ("网关 Ping 均值 (ms)" if zh else "Gateway Ping Avg (ms)",
          get_nested(before, "latency", "gw_ping", "avg_ms"),
          get_nested(after, "latency", "gw_ping", "avg_ms"),
          " ms", False),
-        ("外网 1.1.1.1 Ping 均值 (ms)",
+        ("外网 1.1.1.1 Ping 均值 (ms)" if zh else "WAN 1.1.1.1 Ping Avg (ms)",
          get_nested(before, "latency", "wan_ping", "avg_ms"),
          get_nested(after, "latency", "wan_ping", "avg_ms"),
          " ms", False),
-        ("外网 1.1.1.1 Ping 峰值 (ms)",
+        ("外网 1.1.1.1 Ping 峰值 (ms)" if zh else "WAN 1.1.1.1 Ping Max (ms)",
          get_nested(before, "latency", "wan_ping", "max_ms"),
          get_nested(after, "latency", "wan_ping", "max_ms"),
          " ms", False),
-        ("50ms 激活态外网中位延迟 (ms)",
+        ("50ms 激活态外网中位延迟 (ms)" if zh else "50ms Active WAN Median (ms)",
          get_nested(before, "latency", "active_wan", "p50_ms"),
          get_nested(after, "latency", "active_wan", "p50_ms"),
          " ms", False),
-        ("50ms 激活态网关抖动 (ms)",
+        ("50ms 激活态网关抖动 (ms)" if zh else "50ms Active Gateway Jitter (ms)",
          get_nested(before, "latency", "active_gw", "jitter_ms"),
          get_nested(after, "latency", "active_gw", "jitter_ms"),
          " ms", False),
-        ("IPv6 黑洞状态",
+        ("IPv6 黑洞状态" if zh else "IPv6 Blackhole",
          get_nested(before, "dual_stack", "ipv6_blackhole"),
          get_nested(after, "dual_stack", "ipv6_blackhole"),
          "", None),
@@ -107,67 +108,67 @@ def _collect_rows(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[s
          get_nested(before, "dual_stack", "path_mtu_v4"),
          get_nested(after, "dual_stack", "path_mtu_v4"),
          "", True),
-        ("下行稳态吞吐 (Mbps)",
+        ("下行稳态吞吐 (Mbps)" if zh else "Sustained Download (Mbps)",
          get_nested(before, "throughput", "dl_mbps_sustained"),
          get_nested(after, "throughput", "dl_mbps_sustained"),
          " Mbps", True),
-        ("下行 1 秒峰值 (Mbps)",
+        ("下行 1 秒峰值 (Mbps)" if zh else "1s Peak Download (Mbps)",
          get_nested(before, "throughput", "dl_mbps_peak"),
          get_nested(after, "throughput", "dl_mbps_peak"),
          " Mbps", True),
-        ("下行满载 HTTP 响应度 (RPM)",
+        ("下行满载 HTTP 响应度 (RPM)" if zh else "DL-Loaded HTTP Responsiveness (RPM)",
          get_nested(before, "throughput", "dl_http", "rpm"),
          get_nested(after, "throughput", "dl_http", "rpm"),
          "", True),
-        ("下行满载网关延迟 (ms)",
+        ("下行满载网关延迟 (ms)" if zh else "DL-Loaded Gateway Ping (ms)",
          get_nested(before, "throughput", "dl_gw", "avg_ms"),
          get_nested(after, "throughput", "dl_gw", "avg_ms"),
          " ms", False),
-        ("上行稳态吞吐 (Mbps)",
+        ("上行稳态吞吐 (Mbps)" if zh else "Sustained Upload (Mbps)",
          get_nested(before, "throughput", "ul_mbps_sustained"),
          get_nested(after, "throughput", "ul_mbps_sustained"),
          " Mbps", True),
-        ("上行 1 秒峰值 (Mbps)",
+        ("上行 1 秒峰值 (Mbps)" if zh else "1s Peak Upload (Mbps)",
          get_nested(before, "throughput", "ul_mbps_peak"),
          get_nested(after, "throughput", "ul_mbps_peak"),
          " Mbps", True),
-        ("上行满载 WAN 延迟均值 (ms)",
+        ("上行满载 WAN 延迟均值 (ms)" if zh else "UL-Loaded WAN Ping Avg (ms)",
          get_nested(before, "throughput", "ul_wan", "avg_ms"),
          get_nested(after, "throughput", "ul_wan", "avg_ms"),
          " ms", False),
-        ("上行 Bufferbloat 评级 (A+ ~ F)",
+        ("上行 Bufferbloat 评级 (A+ ~ F)" if zh else "UL Bufferbloat Grade (A+ ~ F)",
          b_ul_grade if b_ul_grade != "-" else None,
          a_ul_grade if a_ul_grade != "-" else None,
          "", None),
-        ("上行满载 HTTP 响应度 (RPM)",
+        ("上行满载 HTTP 响应度 (RPM)" if zh else "UL-Loaded HTTP Responsiveness (RPM)",
          get_nested(before, "throughput", "ul_http", "rpm"),
          get_nested(after, "throughput", "ul_http", "rpm"),
          "", True),
-        ("RRUL 双向并发下行 (Mbps)",
+        ("RRUL 双向并发下行 (Mbps)" if zh else "RRUL Simultaneous DL (Mbps)",
          get_nested(before, "throughput", "rrul_dl_mbps"),
          get_nested(after, "throughput", "rrul_dl_mbps"),
          " Mbps", True),
-        ("RRUL 双向并发上行 (Mbps)",
+        ("RRUL 双向并发上行 (Mbps)" if zh else "RRUL Simultaneous UL (Mbps)",
          get_nested(before, "throughput", "rrul_ul_mbps"),
          get_nested(after, "throughput", "rrul_ul_mbps"),
          " Mbps", True),
-        ("RRUL 双向满载 HTTP RPM",
+        ("RRUL 双向满载 HTTP RPM" if zh else "RRUL Simultaneous HTTP RPM",
          get_nested(before, "throughput", "rrul_http", "rpm"),
          get_nested(after, "throughput", "rrul_http", "rpm"),
          "", True),
     ]
 
 
-def build_markdown(before: dict[str, Any], after: dict[str, Any]) -> str:
-    rows = _collect_rows(before, after)
-
+def build_markdown(before: dict[str, Any], after: dict[str, Any], lang: str = "en") -> str:
+    rows = _collect_rows(before, after, lang=lang)
+    zh = lang == "zh"
     lines = [
-        "# wifi-booster 改前 vs 改后实测对比报告",
+        "# wifi-booster 改前 vs 改后实测对比报告" if zh else "# wifi-booster Before vs After Comparison Report",
         "",
-        f"- 改前采集时间：`{before.get('captured_at', '-')}`",
-        f"- 改后采集时间：`{after.get('captured_at', '-')}`",
+        (f"- 改前采集时间：`{before.get('captured_at', '-')}`" if zh else f"- Before Captured: `{before.get('captured_at', '-')}`"),
+        (f"- 改后采集时间：`{after.get('captured_at', '-')}`" if zh else f"- After Captured: `{after.get('captured_at', '-')}`"),
         "",
-        "| 指标 | 改前基线 | 改后复测 | 变化 |",
+        "| 指标 | 改前基线 | 改后复测 | 变化 |" if zh else "| Metric | Before | After | Delta |",
         "|---|---:|---:|---|",
     ]
     for label, b_val, a_val, unit, hib in rows:
@@ -175,33 +176,33 @@ def build_markdown(before: dict[str, Any], after: dict[str, Any]) -> str:
             continue
         b_num = float(b_val) if isinstance(b_val, (int, float)) and not isinstance(b_val, bool) else b_val
         a_num = float(a_val) if isinstance(a_val, (int, float)) and not isinstance(a_val, bool) else a_val
-        delta = fmt_delta(b_num, a_num, hib, unit)
-        lines.append(f"| {label} | {fmt_num(b_val, unit)} | {fmt_num(a_val, unit)} | {delta} |")
+        delta = fmt_delta(b_num, a_num, hib, unit, lang=lang)
+        lines.append(f"| {label} | {fmt_num(b_val, unit, lang=lang)} | {fmt_num(a_val, unit, lang=lang)} | {delta} |")
 
     b_bn = before.get("bottlenecks") or []
     a_bn = after.get("bottlenecks") or []
     if b_bn or a_bn:
-        lines.extend(["", "## 自动瓶颈诊断对照", ""])
-        lines.append("- **改前判定**：" + ("；".join(str(x) for x in b_bn) if b_bn else "无"))
-        lines.append("- **改后判定**：" + ("；".join(str(x) for x in a_bn) if a_bn else "无"))
+        lines.extend(["", "## 自动瓶颈诊断对照" if zh else "## Automated Bottleneck Verdict", ""])
+        lines.append(("- **改前判定**：" if zh else "- **Before**: ") + ("; ".join(str(x) for x in b_bn) if b_bn else ("无" if zh else "None")))
+        lines.append(("- **改后判定**：" if zh else "- **After**: ") + ("; ".join(str(x) for x in a_bn) if a_bn else ("无" if zh else "None")))
 
     return "\n".join(lines) + "\n"
 
 
-def build_html(before: dict[str, Any], after: dict[str, Any]) -> str:
-    rows = _collect_rows(before, after)
+def build_html(before: dict[str, Any], after: dict[str, Any], lang: str = "en") -> str:
+    rows = _collect_rows(before, after, lang=lang)
     tr_html: list[str] = []
     for label, b_val, a_val, unit, hib in rows:
         if b_val is None and a_val is None:
             continue
         b_num = float(b_val) if isinstance(b_val, (int, float)) and not isinstance(b_val, bool) else b_val
         a_num = float(a_val) if isinstance(a_val, (int, float)) and not isinstance(a_val, bool) else a_val
-        delta = fmt_delta(b_num, a_num, hib, unit)
-        cls = "good" if "改善" in delta else ("bad" if "变差" in delta else "flat")
+        delta = fmt_delta(b_num, a_num, hib, unit, lang=lang)
+        cls = "good" if ("改善" in delta or "Improved" in delta) else ("bad" if ("变差" in delta or "Worse" in delta) else "flat")
         tr_html.append(
             f"<tr><td>{html_lib.escape(label)}</td>"
-            f"<td class='num'>{html_lib.escape(fmt_num(b_val, unit))}</td>"
-            f"<td class='num strong'>{html_lib.escape(fmt_num(a_val, unit))}</td>"
+            f"<td class='num'>{html_lib.escape(fmt_num(b_val, unit, lang=lang))}</td>"
+            f"<td class='num strong'>{html_lib.escape(fmt_num(a_val, unit, lang=lang))}</td>"
             f"<td class='{cls}'>{html_lib.escape(delta)}</td></tr>"
         )
 
@@ -212,15 +213,16 @@ def build_html(before: dict[str, Any], after: dict[str, Any]) -> str:
     b_bloat = get_nested(before, "throughput", "ul_wan", "avg_ms")
     a_bloat = get_nested(after, "throughput", "ul_wan", "avg_ms")
 
-    b_bn = "；".join(str(x) for x in (before.get("bottlenecks") or [])) or "无"
-    a_bn = "；".join(str(x) for x in (after.get("bottlenecks") or [])) or "无"
+    b_bn = "; ".join(str(x) for x in (before.get("bottlenecks") or [])) or "None"
+    a_bn = "; ".join(str(x) for x in (after.get("bottlenecks") or [])) or "None"
+    html_lang = "zh-CN" if lang == "zh" else "en"
 
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{html_lang}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>wifi-booster · Before vs After Report / 改前改后对比报告</title>
+<title>wifi-booster · Before vs After Report</title>
 <style>
   body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:#070c18; color:#f8fafc; padding:20px; line-height:1.55; }}
   .wrap {{ max-width:920px; margin:0 auto; }}
@@ -245,21 +247,21 @@ def build_html(before: dict[str, Any], after: dict[str, Any]) -> str:
 </head>
 <body>
 <div class="wrap">
-  <h1>🚀 wifi-booster · Before vs After Report (改前 vs 改后实测报告)</h1>
+  <h1>🚀 wifi-booster · Before vs After Report</h1>
   <div class="sub">Before: {html_lib.escape(str(before.get('captured_at','-')))} &nbsp;|&nbsp; After: {html_lib.escape(str(after.get('captured_at','-')))}</div>
   <div class="cards">
-    <div class="card"><div class="k">Sustained Download / 下行稳态</div><div class="v">{html_lib.escape(fmt_num(b_dl,' Mbps'))} → {html_lib.escape(fmt_num(a_dl,' Mbps'))}</div><div class="d">{html_lib.escape(fmt_delta(b_dl, a_dl, True, ' Mbps'))}</div></div>
-    <div class="card"><div class="k">Sustained Upload / 上行稳态</div><div class="v">{html_lib.escape(fmt_num(b_ul,' Mbps'))} → {html_lib.escape(fmt_num(a_ul,' Mbps'))}</div><div class="d">{html_lib.escape(fmt_delta(b_ul, a_ul, True, ' Mbps'))}</div></div>
-    <div class="card"><div class="k">UL Bufferbloat WAN / 上行满载延迟</div><div class="v">{html_lib.escape(fmt_num(b_bloat,' ms'))} → {html_lib.escape(fmt_num(a_bloat,' ms'))}</div><div class="d">{html_lib.escape(fmt_delta(b_bloat, a_bloat, False, ' ms'))}</div></div>
+    <div class="card"><div class="k">Sustained Download</div><div class="v">{html_lib.escape(fmt_num(b_dl,' Mbps',lang))} → {html_lib.escape(fmt_num(a_dl,' Mbps',lang))}</div><div class="d">{html_lib.escape(fmt_delta(b_dl, a_dl, True, ' Mbps', lang))}</div></div>
+    <div class="card"><div class="k">Sustained Upload</div><div class="v">{html_lib.escape(fmt_num(b_ul,' Mbps',lang))} → {html_lib.escape(fmt_num(a_ul,' Mbps',lang))}</div><div class="d">{html_lib.escape(fmt_delta(b_ul, a_ul, True, ' Mbps', lang))}</div></div>
+    <div class="card"><div class="k">UL Bufferbloat WAN Ping</div><div class="v">{html_lib.escape(fmt_num(b_bloat,' ms',lang))} → {html_lib.escape(fmt_num(a_bloat,' ms',lang))}</div><div class="d">{html_lib.escape(fmt_delta(b_bloat, a_bloat, False, ' ms', lang))}</div></div>
   </div>
   <div class="card" style="overflow-x:auto;">
     <table>
-      <thead><tr><th>Metric / 指标</th><th class="num">Before / 改前</th><th class="num">After / 改后</th><th>Delta / 变化</th></tr></thead>
+      <thead><tr><th>Metric</th><th class="num">Before</th><th class="num">After</th><th>Delta</th></tr></thead>
       <tbody>{''.join(tr_html)}</tbody>
     </table>
     <div class="bn">
-      <div><strong>改前自动瓶颈诊断：</strong>{html_lib.escape(b_bn)}</div>
-      <div style="margin-top:4px;"><strong>改后自动瓶颈诊断：</strong>{html_lib.escape(a_bn)}</div>
+      <div><strong>Before Verdict:</strong> {html_lib.escape(b_bn)}</div>
+      <div style="margin-top:4px;"><strong>After Verdict:</strong> {html_lib.escape(a_bn)}</div>
     </div>
   </div>
 </div>
@@ -278,18 +280,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("after_json", type=Path, help="Path to baseline_after.json")
     parser.add_argument("--out", type=Path, default=None, help="Optional output Markdown file path")
     parser.add_argument("--html", type=Path, default=None, help="Optional output HTML visual report path")
+    parser.add_argument("--lang", choices=("en", "zh"), default="en", help="Report language (default: en)")
     args = parser.parse_args(argv)
 
     before = json.loads(args.before_json.read_text(encoding="utf-8-sig"))
     after = json.loads(args.after_json.read_text(encoding="utf-8-sig"))
-    md = build_markdown(before, after)
+    md = build_markdown(before, after, lang=args.lang)
 
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(md, encoding="utf-8")
     if args.html is not None:
         args.html.parent.mkdir(parents=True, exist_ok=True)
-        args.html.write_text(build_html(before, after), encoding="utf-8")
+        args.html.write_text(build_html(before, after, lang=args.lang), encoding="utf-8")
     sys.stdout.write(md)
     return 0
 

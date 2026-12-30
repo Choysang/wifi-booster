@@ -64,10 +64,14 @@ class TestCompareBaselines(unittest.TestCase):
             "bottlenecks": ["整体链路健康"],
         }
         md = compare_baselines.build_markdown(before, after)
-        self.assertIn("下行稳态吞吐 (Mbps) | 24.19 Mbps | 130.96 Mbps | +106.77 Mbps (+441.4%) ↑改善", md)
-        self.assertIn("上行满载 WAN 延迟均值 (ms) | 380.2 ms | 61.7 ms | -318.5 ms (-83.8%) ↓改善", md)
-        self.assertIn("IPv6 黑洞状态 | 是 | 否", md)
-        self.assertIn("自动瓶颈诊断对照", md)
+        self.assertIn("Sustained Download (Mbps) | 24.19 Mbps | 130.96 Mbps | +106.77 Mbps (+441.4%) ↑Improved", md)
+        self.assertIn("UL-Loaded WAN Ping Avg (ms) | 380.2 ms | 61.7 ms | -318.5 ms (-83.8%) ↓Improved", md)
+        self.assertIn("IPv6 Blackhole | Yes | No", md)
+        self.assertIn("Automated Bottleneck Verdict", md)
+
+        md_zh = compare_baselines.build_markdown(before, after, lang="zh")
+        self.assertIn("下行稳态吞吐 (Mbps) | 24.19 Mbps | 130.96 Mbps | +106.77 Mbps (+441.4%) ↑改善", md_zh)
+        self.assertIn("IPv6 黑洞状态 | 是 | 否", md_zh)
 
     def test_cli_writes_markdown_file(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -80,9 +84,10 @@ class TestCompareBaselines(unittest.TestCase):
             rc = compare_baselines.main([str(b_path), str(a_path), "--out", str(o_path), "--html", str(p / "report.html")])
             self.assertEqual(rc, 0)
             content = o_path.read_text(encoding="utf-8")
-            self.assertIn("+100 Mbps (+400.0%) ↑改善", content)
+            self.assertIn("+100 Mbps (+400.0%) ↑Improved", content)
             html_content = (p / "report.html").read_text(encoding="utf-8")
             self.assertIn("Before vs After Report", html_content)
+            self.assertIn('<html lang="en">', html_content)
 
     def test_bufferbloat_grade_scale(self) -> None:
         self.assertEqual(compare_baselines.bufferbloat_grade(25.0, 28.0), "A+")
@@ -99,7 +104,7 @@ class TestCompareBaselines(unittest.TestCase):
             re.compile(r"IMEI\s*[:=]\s*\d{15}", re.IGNORECASE),
             re.compile(r"ICCID\s*[:=]\s*\d{18,22}", re.IGNORECASE),
         ]
-        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "OneClick_WifiBooster.bat", ROOT / "OneClick_WifiBooster.sh", ROOT / "references", ROOT / "scripts", ROOT / "mobile", ROOT / "docs"]
+        checked_dirs = [ROOT / "SKILL.md", ROOT / "README.md", ROOT / "OneClick_WifiBooster.bat", ROOT / "OneClick_WifiBooster.sh", ROOT / "references", ROOT / "scripts", ROOT / "mobile", ROOT / "mobile-app", ROOT / "docs"]
         files: list[Path] = []
         for item in checked_dirs:
             if item.is_file():

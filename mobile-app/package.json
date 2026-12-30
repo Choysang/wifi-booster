@@ -1,0 +1,15 @@
+{
+  "name": "wifi-booster-mobile",
+  "version": "2.4.0",
+  "private": true,
+  "description": "wifi-booster Android APK wrapper using CapacitorHttp for zero-CORS direct LAN access to 5G/4G FWA CPE routers.",
+  "scripts": {
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0"
+  }
+}

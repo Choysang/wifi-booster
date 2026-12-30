@@ -3,7 +3,7 @@ name: wifi-booster
 description: 家庭 Wi-Fi、路由器与 4G/5G 插卡 CPE（FWA）的端到端网络诊断、真瓶颈定位、可视化分数寻位、可逆调优与改前改后对比验证。当用户反馈家里 Wi-Fi 慢、延迟抖动大、视频卡顿、上传拖垮全网、双栈 IPv6 异常、需要用手机或电脑给 5G/4G CPE 找室内最佳信号位置和朝向，或希望用严格串行基线找出真正瓶颈并一步步修好时触发。不要用于企业机房/云主机 BGP 排障、纯业务代码调试、单次网页内容抓取，或仅做普通软件安装。
 compatibility: 已在 Windows 11（PowerShell 5.1）与 Python 3.10+ 标准库环境完成真机验证（含 Tozed/ZLT 5G CPE 12 因素实机寻位、网页/终端双端及网卡调优）；手机零电脑同源书签版已按实测 ZLT 协议构建；macOS 与 Linux 的 Shell 审计脚本仅完成静态检查、尚未真机验证。核心流程只依赖系统自带命令与 Python 标准库，不依赖特定 Agent 宿主或第三方付费服务。
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # wifi-booster
